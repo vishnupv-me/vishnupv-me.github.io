@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hotel Squad · Kochi</title>
+<style>*{box-sizing:border-box;touch-action:none;user-select:none}
+body{margin:0;overflow:hidden;background:#abc8b4;color:#fff7df;font:600 14px system-ui}
+canvas{display:block}
+button,header,aside,nav,dialog,#guide,#toast{border:1px solid #ffffff22;border-radius:17px;background:#112f2ef0;color:inherit;box-shadow:0 5px 16px #15231d1c}
+button{font:inherit;padding:12px 16px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#ffe6a3}
+header,aside,nav,#use,#pad,#guide,#toast{position:fixed}
+header,nav{display:flex;align-items:center;gap:7px;padding:7px}
+header{top:16px;left:16px;padding-left:17px}
+header b{display:block;font:700 23px Georgia;margin-right:18px}
+small{font-size:10px;letter-spacing:2px;color:#ffd384}
+#ledger,nav .on,#use,#next{background:#ffd078;color:#183432}
+aside{top:101px;left:16px;padding:13px;line-height:1.7;font-size:13px}
+nav,#guide,#toast{left:50%;transform:translateX(-50%);white-space:nowrap}
+nav{bottom:22px}
+nav button{box-shadow:none;border:0}
+#guide{top:19px;padding:11px 16px;font-size:12px;left:auto;right:16px;transform:none}
+#toast{bottom:110px;padding:11px 16px;max-width:95vw;white-space:normal;text-align:center;pointer-events:none}
+#toast:empty{display:none}
+#use{right:24px;bottom:26px;font-size:16px;min-height:58px;max-width:230px}
+#pad{display:none;bottom:78px;left:20px;width:116px;height:116px;border-radius:100%;background:#16333166;border:2px solid #ffffff70}
+#pad i{position:absolute;left:34px;top:34px;border-radius:50%;width:44px;height:44px;background:#fff1ce}
+dialog{padding:22px;width:min(410px,94vw);max-height:85dvh;overflow:auto}
+dialog,article,article *{touch-action:pan-y}
+dialog::backdrop{background:#08231e77}
+#close{float:right}
+h2{font:700 26px Georgia;margin:7px 0 20px}
+article div{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #ffffff26}
+article{line-height:1.6}
+article input{width:100%;padding:12px;user-select:text}
+@media(pointer:coarse),(max-width:740px){
+ #pad{display:block}#guide{display:none}
+ header{left:8px;top:8px;right:8px;justify-content:space-between}
+ header b{font-size:18px;margin:0}button{padding:10px 12px}
+ aside{top:77px;left:8px;font-size:11px;padding:7px;line-height:1.4}
+ nav{bottom:10px;padding:4px}#use{bottom:83px;right:14px;font-size:14px;max-width:45vw}
+ #toast{bottom:205px;font-size:12px}
+}
+@media(max-height:490px){aside{display:none}#pad{bottom:14px}#use{bottom:14px;max-width:23vw}nav{bottom:8px}header{right:auto}#toast{bottom:80px}}
+#connection{color:#ffcf78}body{background:#174d45}header,aside,nav,#use,#pad,#guide,#toast{z-index:2}
+@media(min-width:741px) and (max-width:850px){#guide{display:none}}
+@media(max-height:490px){aside:has(a){display:block;top:80px}}
+@media(pointer:coarse){#pad{display:block}}</style>
+
+</head>
+<body>
+<header><div><small>KOCHI &nbsp; / &nbsp; <span id="day">DAY 1</span></small><b>Hotel Squad</b></div>
+<button id="ledger">₹300</button><button id="invite">Invite</button></header>
+<aside id="tasks">Connecting…</aside>
+<div id="guide"></div><div id="toast" role="status"></div>
+<div id="pad"><i></i></div>
+<nav><button>Cook</button><button>Cleaner</button><button>Cashier</button></nav>
+<button id="use">Interact</button>
+<dialog><button id="close">✕</button><h2></h2><article></article></dialog>
+<script type="module">
+try{
+ const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js').catch(()=>import('https://unpkg.com/three@0.170.0/build/three.module.js'))
+// Shared layout and rules. Only the server applies actions.
+const roles=['Cook','Cleaner','Cashier']
+const prices={rice:12,coconut:10,dal:9,tea:5,milk:8,soap:4}
+const menu={appam:[65,'rice','coconut'],dosa:[60,'rice','dal'],chai:[35,'tea','milk']}
+const names=['anu','binu','dev','leela','ram']
+const seats=[[-5,-9],[0,-9],[5,-9],[-2.5,-6],[2.5,-6]]
+const stations={shop:[0,6],stove:[-4.8,-11.4],till:[5.8,-5],floor:[-6,-5]}
+const trees=[[-10,-4],[10,-4],[-9,5],[9,5],[-17,4],[18,-4],[-23,-6],[23,7],[-13,13],[14,14],[-18,-17],[18,-15]]
+const houses=[[-16,-10],[16,-10],[-18,10],[18,10],[-6,18],[5,18],[-5,-21],[6,-21]]
+const dist=(a,b)=>Math.hypot(a.x-b[0],a.z-b[1])
+function fresh(){
+  return {players:{},van:{x:10,z:-1,a:Math.PI/2,driver:null},day:1,cash:300,
+    stock:{rice:2,coconut:1,dal:1,tea:1,milk:1,soap:3},tables:seats.map(()=>({phase:'free'})),
+    sales:0,cost:0,paid:0,washed:0,dirt:0,served:0,spawn:0,next:1,time:0,bonus:0,level:1}
+}
+function join(s,id){
+  if(Object.keys(s.players).length>=4)return false
+  const slot=[0,1,2,3].find(n=>!Object.values(s.players).some(p=>p.slot===n))
+  s.players[id]={x:-1.5+slot,z:-4,slot,role:roles[slot%3],a:Math.PI,walk:false}
+  return true
+}
+function leave(s,id){
+  if(s.van.driver===id)s.van.driver=null
+  delete s.players[id]
+}
+function goals(s){
+  const count=Math.min(5,2+s.day)
+  return [[s.paid,count,'Bills'],[s.served,1,'Appam'],[s.washed,count,'Tables'],[s.sales,40*count,'Sales ₹'],[s.dirt===0?1:0,1,'Floor']]
+}
+function done(s){return goals(s).every(([n,target])=>n>=target)}
+function near(s,p){
+  if(p===s.players[s.van.driver])return 'exit'
+  const spots={...stations}
+  seats.forEach((xy,i)=>spots['T'+i]=xy)
+  if(!s.van.driver)spots.van=[s.van.x,s.van.z]
+  return Object.keys(spots).filter(k=>dist(p,spots[k])<=(k==='van'?3:2.22))
+    .sort((a,b)=>dist(p,spots[a])-dist(p,spots[b]))[0]
+}
+const ticket=(s,phase)=>s.tables.findIndex(t=>t.phase===phase)
+function hint(s,p){
+  const key=near(s,p), i=ticket(s,'order'), j=ticket(s,'bill')
+  if(key==='stove')return i<0?'No orders':'Cook '+s.tables[i].dish+' · T'+(i+1)
+  if(key==='till')return j<0?'No bills':'Collect ₹'+menu[s.tables[j].dish][0]+' · T'+(j+1)
+  if(key?.startsWith('T')){
+    const t=s.tables[+key[1]]
+    return ({ready:'Serve '+t.dish,dirty:'Wipe table',order:'Cook '+t.dish+' at stove',bill:'Collect at till'})[t.phase]||t.phase
+  }
+  return ({shop:'Buy supplies',van:'Drive van',exit:'Park & exit',floor:'Mop floor'})[key]||'Explore the street'
+}
+function act(s,id,m){
+  const p=s.players[id]
+  if(!p||!m||typeof m!=='object')return
+  if(roles.includes(m.role)){p.role=m.role;return m.role}
+  if(m.next&&done(s)){
+    s.cash+=100
+    Object.assign(s,{day:s.day+1,sales:0,cost:0,paid:0,washed:0,served:0,bonus:s.bonus+100})
+    return 'New day · ₹100 bonus'
+  }
+  if(m.upgrade){
+    if(s.level>=4||s.cash<250)return 'Keep ₹50 in reserve · maximum level 4'
+    s.cash-=200;s.cost+=200;s.level++
+    return 'Kitchen upgraded to level '+s.level
+  }
+  const key=near(s,p)
+  if(!key)return 'Move closer'
+  if(key==='van'){s.van.driver=id;p.walk=false;return 'Drive with movement controls'}
+  if(key==='exit'){
+    for(let i=0;i<12;i++){
+      let x=s.van.x+2.65*Math.sin(i*Math.PI/6), z=s.van.z+2.65*Math.cos(i*Math.PI/6)
+      if(clear(x,z,.29)){Object.assign(p,{x,z});s.van.driver=null;return 'Parked'}
+    }
+    return 'Move to open road'
+  }
+  if(key==='shop'){
+    if(typeof m.sell==='string'&&Object.hasOwn(prices,m.sell)&&s.stock[m.sell]>0){
+      s.stock[m.sell]--;s.cash+=prices[m.sell];s.cost-=prices[m.sell]
+      return 'Returned '+m.sell
+    }
+    if(typeof m.buy!=='string'||!Object.hasOwn(prices,m.buy))return 'Select an item'
+    const k=m.buy,c=prices[k]
+    if(s.cash<c)return 'Insufficient cash'
+    s.cash-=c;s.cost+=c;s.stock[k]++
+    return k+' +1'
+  }
+  if(m.buy||m.sell)return 'Visit the shop'
+  const i=key.startsWith('T')?Number(key[1]):ticket(s,key==='stove'?'order':'bill')
+  const t=s.tables[i]
+  if(key==='floor'||t?.phase==='dirty'&&key.startsWith('T')){
+    if(p.role!=='Cleaner')return 'Switch to Cleaner'
+    if(key==='floor'&&!s.dirt)return 'Already clean'
+    if(!s.stock.soap)return 'Buy soap across the road'
+    s.stock.soap--
+    if(key==='floor')s.dirt=0
+    else {s.tables[i]={phase:'free'};s.washed++}
+    return 'Cleaned'
+  }
+  if(!t)return hint(s,p)
+  if(key==='stove'){
+    if(p.role!=='Cook')return 'Switch to Cook'
+    const need=menu[t.dish].slice(1), missing=need.filter(k=>!s.stock[k])
+    if(missing.length)return 'Buy '+missing.join(' + ')
+    need.forEach(k=>s.stock[k]--)
+    Object.assign(t,{phase:'cooking',until:s.time+4-(s.level-1)*.7})
+    return 'Cooking for T'+(i+1)
+  }
+  if(key==='till'){
+    if(p.role!=='Cashier')return 'Switch to Cashier'
+    const amount=menu[t.dish][0]
+    s.sales+=amount;s.cash+=amount;s.paid++
+    Object.assign(t,{phase:'leaving',until:s.time+4})
+    return 'Paid ₹'+amount
+  }
+  if(t.phase==='ready'){
+    Object.assign(t,{phase:'eating',until:s.time+5})
+    if(t.dish==='appam')s.served++
+    s.dirt++
+    return 'Served'
+  }
+  return hint(s,p)
+}
+function clear(x,z,r){
+  const rect=(a,b,w,d)=>Math.abs(x-a)<w/2+r&&Math.abs(z-b)<d/2+r
+  if(Math.abs(x)>26-r||Math.abs(z)>24-r)return false
+  if(houses.some(([a,b])=>rect(a,b,7,6))||trees.some(([a,b])=>rect(a,b,.45,.45)))return false
+  if(r>1)return !rect(0,-9,16,10)&&!rect(0,8,12,6)
+  return !rect(0,-14,16,.3)&&!rect(0,11,12,.3)&&
+    ![-1,1].some(k=>rect(8*k,-9,.3,10)||rect(6*k,8,.3,6))&&
+    !rect(-4.8,-12.3,5.1,1.3)&&!rect(5.8,-6,3.1,1.3)&&!rect(0,6.9,5.1,1.1)&&!rect(0,8,.7,.7)&&
+    !rect(0,10,11.5,1.2)&&!seats.some(([a,b])=>rect(a,b-.4,1.65,2.46))
+}
+function tick(s,inputs,dt){
+  s.time+=dt
+  for(const [id,p] of Object.entries(s.players)){
+    const [u,v]=inputs[id]||[0,0], drive=s.van.driver===id
+    const obj=drive?s.van:p, r=drive?2.1:.28, speed=(drive?9:4.65)*dt/Math.max(1,Math.hypot(u,v))
+    p.walk=!!(u||v)
+    if(p.walk)obj.a=Math.atan2(u,v)
+    const ok=(x,z)=>clear(x,z,r)&&(drive||Math.hypot(x-s.van.x,z-s.van.z)>1.32)
+    if(ok(obj.x+u*speed,obj.z))obj.x+=u*speed
+    if(ok(obj.x,obj.z+v*speed))obj.z+=v*speed
+    if(drive)Object.assign(p,{x:obj.x,z:obj.z})
+  }
+  if(s.time>=s.next){
+    let i=s.tables.findIndex(t=>t.phase==='free')
+    if(i>=0){
+      let who=names.find((_,k)=>!s.tables.some(t=>t.who===k))
+      s.tables[i]={phase:'arriving',dish:['appam','dosa','chai'][s.spawn++%3],who:names.indexOf(who),until:s.time+4}
+      s.next=s.time+Math.max(6,13-s.day)
+    }
+  }
+  for(let t of s.tables){
+    if(t.until>s.time)continue
+    if(t.phase==='leaving'){delete t.who;t.phase='dirty'}
+    else t.phase=({arriving:'order',cooking:'ready',eating:'bill'})[t.phase]||t.phase
+  }
+}
+
+const catalog=(()=>{
+// Shapes use world positions relative to the asset origin. Characters face +Z.
+const models={}
+let spec
+function asset(key,pivots={}){
+  spec=models[key]={pivots,parts:[]}
+}
+function shape(type){
+  return (name,x,y,z,w,h,d,color,joint='root',roll=0)=>
+    spec.parts.push([type,[x,y,z],[w,h,d],color,joint,name,roll])
+}
+const box=shape('box'), tube=shape('tube'), ball=shape('ball')
+const wood='965538',dark='382a29',cream='fff1cc',green='17685c',gold='f7b842',tile='bb4930',steel='b4c9c5'
+function building(name,width,depth,paint){
+  asset('buildings/'+name)
+  const X=width/2,Z=depth/2
+  box('Plinth',0,-.1,0,width,.2,depth,cream)
+  for(let x=-X+.5;x<X;x+=1)for(let z=-Z+.5;z<Z;z+=1)
+    if((Math.floor(x)+Math.floor(z))%2===0)box('Tile',x,.005,z,.99,.01,.99,'f0d6ae')
+  box('Wall',0,1.62,-Z,width,3.24,.22,paint)
+  box('Wainscot',0,.58,-Z+.13,width,1.16,.1,green)
+  for(const s of [-1,1]){
+    box('Side',s*X,.52,0,.18,1.04,depth,paint)
+    for(const z of [-Z,0,Z]){
+      box('Pillar',s*X,1.66,z,.23,3.32,.23,wood)
+      box('Foot',s*X,.24,z,.38,.48,.38,green)
+    }
+    box('Lintel',s*X,3.24,0,.32,.26,depth+.4,wood)
+    box('Frame',s*X*.57,2,-Z+.14,2.6,1.55,.14,wood)
+    box('Glass',s*X*.57,2,-Z+.23,2.4,1.32,.05,'79bcba')
+    for(let i=-1;i<=1;i++)box('Mullion',s*X*.57+i*.6,2,-Z+.27,.06,1.35,.06,cream)
+  }
+  // Cutaway roof leaves the dining room visible from above.
+  for(let i=0;i<5;i++)box('ClayRoof',0,3.24+i*.14,-Z+.8-i*.42,width+1,.18,.53,tile)
+  for(let i=0;i<width*2;i++)box('Awning',-X+.25+i*.5,3.08,Z,.5,.15,.77,i%2?cream:paint)
+}
+building('hotel',16,10,'ed9a47')
+box('Kitchen',-4.8,.52,-3.3,5,1.04,1.2,green)
+box('Worktop',-4.8,1.08,-3.3,5.15,.1,1.3,steel)
+for(let i=0;i<3;i++){
+  tube('Burner',-6+i*1.3,1.17,-3.3,.93,.08,.93,dark)
+  tube('Pot',-6+i*1.3,1.38,-3.3,.77,.4,.77,steel)
+  tube('Curry',-6+i*1.3,1.59,-3.3,.68,.02,.68,i?gold:tile)
+}
+box('Cashier',5.8,.54,3,3,1.08,1.25,wood)
+box('Marble',5.8,1.12,3,3.1,.1,1.35,cream)
+box('Register',5.9,1.34,3,.75,.4,.56,dark)
+box('Display',5.9,1.42,3.29,.61,.19,.03,'8ee4b1')
+asset('props/table')
+tube('TeakTop',0,.83,0,1.75,.13,1.75,wood)
+tube('BrassTrim',0,.76,0,1.76,.05,1.76,gold)
+tube('Pedestal',0,.4,0,.19,.8,.19,dark)
+tube('Base',0,.06,0,.76,.12,.76,dark)
+tube('Vase',.51,1.04,0,.12,.3,.12,green)
+ball('Flowers',.51,1.27,0,.29,.25,.29,'ff8054')
+asset('props/chair')
+box('Seat',0,.46,0,.7,.1,.69,green)
+box('Back',0,.85,-.31,.7,.77,.09,wood)
+for(let x of [-.27,.27])for(let z of [-.27,.27])box('Foot',x,.22,z,.08,.44,.08,wood)
+building('store',12,6,green)
+for(let x of [-4,0,4]){
+  box('Cabinet',x,1.3,-2.3,3.5,2.6,.56,wood)
+  for(let j=0;j<3;j++){
+    box('Shelf',x,.47+j*.72,-1.93,3.5,.09,.65,cream)
+    for(let k=0;k<6;k++)tube('Jar',x-1.4+.56*k,.76+j*.72,-1.88,.37,.5,.37,[tile,gold,green,cream][(j+k)%4])
+  }
+}
+box('MerchantDesk',0,.5,1.1,5,1,1,wood)
+box('Top',0,1.04,1.1,5.12,.08,1.1,gold)
+for(let s of [-1,1])for(let i=0;i<5;i++)
+  ball('Produce',s*(1+i*.29),1.25,1.1,.32,.32,.32,s>0?'ee6331':'94bc4b')
+asset('vehicles/van',{WheelFL:[-.91,.39,1.18],WheelFR:[.91,.39,1.18],WheelBL:[-.91,.39,-1.18],WheelBR:[.91,.39,-1.18]})
+box('Chassis',0,.84,0,1.86,.92,3.74,green)
+box('Cargo',0,1.63,-.67,1.84,1.19,2.35,cream)
+box('Cab',0,1.6,1.05,1.79,.85,1.06,'355663')
+box('Roof',0,2.08,1.05,1.88,.14,1.19,cream)
+for(let s of [-1,1]){
+  box('Headlamp',s*.59,.91,1.88,.39,.26,.08,gold)
+  box('Stripe',s*.93,1.56,-.66,.03,.2,2.3,tile)
+  for(let z of [-1.18,1.18]){
+    let joint='Wheel'+(z>0?'F':'B')+(s>0?'R':'L')
+    tube('Tyre',s*.91,.39,z,.78,.25,.78,dark,joint,Math.PI/2)
+    tube('Hub',s*1.05,.39,z,.41,.05,.41,steel,joint,Math.PI/2)
+  }
+}
+const cast=[
+ ['player','ad633e',cream,green,'chef'],
+ ['anu','995136','eb6573','933954','bun'],
+ ['binu','73402e','61b2c1',cream,'mundu'],
+ ['dev','bc704b',gold,'345777','cap'],
+ ['leela','965335','9c78bc','523966','braid'],
+ ['ram','824129','81a65e','4f4340','grey'],
+ ['merchant','af6444','ee8541',cream,'scarf']]
+for(let [id,skin,shirt,pants,style] of cast){
+  asset('people/'+id,{ArmL:[-.34,1.29,0],ArmR:[.34,1.29,0],LegL:[-.15,.81,0],LegR:[.15,.81,0],KneeL:[-.15,.45,0],KneeR:[.15,.45,0]})
+  let hair=style==='grey'?'ccc4ad':'302322'
+  box('Shirt',0,1.09,0,.6,.65,.38,shirt)
+  tube('Neck',0,1.42,0,.23,.17,.23,skin)
+  ball('Head',0,1.66,0,.55,.57,.53,skin)
+  ball('Hair',0,1.82,-.04,.58,.33,.56,hair)
+  for(let s of [-1,1]){
+    let a=s<0?'ArmL':'ArmR',l=s<0?'LegL':'LegR',k=s<0?'KneeL':'KneeR'
+    ball('Eye',s*.105,1.67,.248,.052,.065,.035,dark)
+    tube('Sleeve',s*.369,1.18,0,.175,.32,.2,shirt,a)
+    tube('Forearm',s*.369,.91,0,.15,.32,.15,skin,a)
+    box('Thigh',s*.15,.64,0,.262,.4,.31,pants,l)
+    box('Shin',s*.15,.28,0,.21,.41,.23,pants,k)
+    box('Sandal',s*.15,.072,.05,.25,.14,.37,dark,k)
+  }
+  if(style==='chef'){
+    tube('Toque',0,1.99,0,.56,.25,.56,cream)
+    ball('Puff',0,2.12,0,.69,.3,.63,cream)
+    box('Apron',0,.99,.206,.46,.66,.04,green)
+  }
+  if(style==='bun'||style==='braid'){
+    ball('Knot',0,1.81,-.28,.35,.35,.35,hair)
+    box('Sash',0,1.09,.207,.16,.76,.04,gold,'root',.61)
+    if(style==='braid')tube('Braid',0,1.4,-.28,.13,.68,.13,hair)
+  }
+  if(style==='cap')box('Visor',0,1.87,.18,.53,.08,.49,green)
+  if(style==='grey'||style==='mundu')box('Moustache',0,1.55,.245,.23,.048,.04,hair)
+  if(style==='mundu')box('Border',0,.79,.18,.54,.08,.04,gold)
+  if(style==='scarf')box('Towel',-.21,1.16,.21,.15,.61,.05,cream)
+}
+for(let id of ['rice','coconut','tea','milk','dal','soap']){
+  asset('goods/'+id)
+  if(id==='coconut')ball('Husk',0,.17,0,.34,.34,.34,wood)
+  else{
+    tube('Pack',0,.2,0,.29,.4,.29,({rice:cream,tea:green,milk:steel,dal:gold,soap:tile})[id])
+    tube('Label',0,.24,0,.3,.08,.3,cream)
+  }
+}
+for(let id of ['appam','dosa','chai']){
+  asset('food/'+id)
+  tube('Plate',0,.035,0,.72,.07,.72,cream)
+  if(id==='chai'){
+    tube('Cup',0,.22,0,.27,.3,.27,steel)
+    tube('Tea',0,.375,0,.24,.01,.24,wood)
+  }else{
+    tube('Leaf',0,.075,0,.64,.02,.61,green)
+    if(id==='appam')for(let i=0;i<3;i++)tube('Appam',-.05,.11+i*.045,0,.42,.046,.42,cream)
+    else box('Dosa',0,.14,0,.52,.11,.24,gold)
+    tube('Chutney',.09,.126,.21,.13,.08,.13,tile)
+  }
+}
+
+
+return models})()
+function roomSocket(code,isHost){
+  const listeners={},links=new Map(),input={},seen={},actions={}
+  const emit=(k,v)=>listeners[k]?.(v)
+  const api={connected:false,id:'local',on(k,fn){listeners[k]=fn},emit(k,v){
+    if(isHost)receive('local',k,v)
+    else if(uplink?.open)uplink.send(JSON.stringify([k,v]))
+  }}
+  api.volatile=api
+  let state,peer,uplink,online=false,serial=0,closed=false
+  const sid='hotelsquad-v1-'+code,hostId='hsquad-v1-'+code
+  function save(){
+    if(!isHost)return
+    try{localStorage.setItem(sid,JSON.stringify({...state,players:{},van:{...state.van,driver:null}}));localStorage.setItem('hs-latest',code)}catch{}
+  }
+  function receive(id,k,v){
+    if(!state.players[id])return
+    if(k==='move'&&Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)){
+      input[id]=v.map(x=>Math.max(-1,Math.min(1,x)));seen[id]=performance.now()
+    }else if(k==='act'&&v&&typeof v==='object'&&performance.now()-(actions[id]??-100)>80){
+      actions[id]=performance.now()
+      const msg=act(state,id,v)
+      if(msg){
+        if(id==='local')emit('notice',msg)
+        else send(links.get(id),'notice',msg)
+        save()
+      }
+    }
+  }
+  function send(c,k,data){
+    if(c?.open)try{c.send(JSON.stringify([k,data]))}catch{}
+  }
+  function drop(id){
+    if(!links.delete(id))return
+    leave(state,id);delete input[id];delete seen[id];delete actions[id];save()
+  }
+  function guest(c){
+    const id='guest'+(++serial)
+    c.on('open',()=>{
+      if(!join(state,id)){
+        send(c,'notice','Room full · start another room')
+        setTimeout(()=>c.close(),700);return
+      }
+      links.set(id,c);send(c,'hello',id);send(c,'state',state)
+    })
+    c.on('data',raw=>{
+      if(!links.has(id)||typeof raw!=='string'||raw.length>512)return
+      try{const [k,v]=JSON.parse(raw);if(/[<>]/.test(JSON.stringify(v)))return;receive(id,k,v)}catch{}
+    })
+    c.on('close',()=>drop(id));c.on('error',()=>drop(id))
+  }
+  function status(message){
+    const t=document.querySelector('#connection')
+    if(t)t.textContent=message
+    api.status=message
+  }
+  function lost(){
+    if(closed||isHost)return
+    closed=true;api.connected=false
+    document.querySelector('#tasks').innerHTML='Host unavailable<br><a href="./" style="color:wheat">Play solo</a> · <a href="" style="color:wheat">Retry</a>'
+    emit('notice','Keep the host tab open and check your connection.')
+  }
+  if(isHost){
+    try{state=JSON.parse(localStorage.getItem(sid))}catch{}
+    state=state||fresh();join(state,'local');api.connected=true
+    let n=0
+    setInterval(()=>{
+      for(const id in input)if(performance.now()-seen[id]>700)delete input[id]
+      tick(state,input,.05)
+      if(++n%2===0){
+        emit('state',state)
+        for(const c of links.values())if((c.dataChannel?.bufferedAmount||0)<48000)send(c,'state',state)
+      }
+      if(n%100===0)save()
+    },50)
+    window.addEventListener('pagehide',save)
+    status('Solo ready · connecting to multiplayer…')
+  }else setTimeout(()=>{if(!api.connected)lost()},17000)
+  function startPeer(){
+    if(!window.Peer){status('Multiplayer unavailable. Reload to retry.');lost();return}
+    peer=isHost?new Peer(hostId):new Peer()
+    if(isHost)peer.on('connection',guest)
+    peer.on('open',()=>{
+      online=true
+      status(isHost?'Room online · keep this tab open while friends play.':'Connected to the room service')
+      if(isHost||closed)return
+      uplink=peer.connect(hostId,{reliable:true,serialization:'json'})
+      uplink.on('data',raw=>{
+        if(closed||typeof raw!=='string'||raw.length>30000)return
+        try{
+          const [k,v]=JSON.parse(raw)
+          if(k==='hello'){api.id=v;api.connected=true}
+          if(k==='state'&&api.connected&&v.players?.[api.id])emit('state',v)
+          if(k==='notice'&&typeof v==='string'){emit('notice',v);if(v.startsWith('Room full'))closed=true}
+        }catch{}
+      })
+      uplink.on('error',lost);uplink.on('close',lost)
+    })
+    peer.on('disconnected',()=>{
+      online=false;status('Room connection interrupted')
+      setTimeout(()=>{if(!peer.destroyed&&peer.disconnected)peer.reconnect()},3000)
+    })
+    peer.on('error',e=>{
+      if(isHost){
+        if(!online)status('Solo only · multiplayer unavailable. Try a new room.')
+      }else if(!api.connected)lost()
+    })
+  }
+  if(window.Peer)startPeer()
+  else{
+    const lib=document.createElement('script')
+    lib.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
+    lib.onload=startPeer;lib.onerror=startPeer;document.head.append(lib)
+  }
+  return api
+}
+const draw=(()=>{
+
+
+
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(43,1,.1,125)
+const renderer=new T.WebGLRenderer({antialias:!matchMedia('(pointer: coarse)').matches})
+document.body.prepend(renderer.domElement)
+const sky=0xffecc2
+scene.background=new T.Color(sky)
+scene.fog=new T.Fog(sky,35,68)
+scene.add(new T.HemisphereLight(0xfff3dc,0xb1c9ae,2))
+const sun=new T.DirectionalLight(0xffe7c1,2.1)
+sun.position.set(-9,16,7);scene.add(sun)
+function resize(){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<800?1.25:1.6))
+  renderer.setSize(innerWidth,innerHeight)
+  cam.aspect=innerWidth/innerHeight
+  cam.updateProjectionMatrix()
+}
+resize();window.addEventListener('resize',resize)
+const shapes={box:new T.BoxGeometry(),tube:new T.CylinderGeometry(.5,.5,1,12),ball:new T.SphereGeometry(.5,12,8)}
+const mats=new Map()
+function mesh(type,color){
+  if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color:'#'+color,roughness:.82}))
+  return new T.Mesh(shapes[type],mats.get(color))
+}
+function group(parent,x=0,y=0,z=0){
+  const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g
+}
+function prop(g,type,c,x,y,z,w,h,d,roll=0){
+  const o=mesh(type,c);o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.z=roll;g.add(o);return o
+}
+// Combine repeated shapes by geometry and paint, keeping moving pivots independent.
+function batch(g){
+  g.updateWorldMatrix(true,true)
+  const inv=g.matrixWorld.clone().invert(), sets=new Map()
+  g.traverse(o=>{
+    if(!o.isMesh||o.isInstancedMesh)return
+    const key=o.geometry.uuid+o.material.uuid
+    if(!sets.has(key))sets.set(key,[])
+    sets.get(key).push(o)
+  })
+  for(const list of sets.values()){
+    if(list.length<2)continue
+    const m=new T.InstancedMesh(list[0].geometry,list[0].material,list.length)
+    list.forEach((o,i)=>{m.setMatrixAt(i,new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));o.removeFromParent()})
+    g.add(m)
+  }
+}
+function label(parent,str,x,y,z,bg='#133e38',height=.55){
+  const c=document.createElement('canvas');c.width=512;c.height=96
+  const ctx=c.getContext('2d'),map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
+  const sp=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,depthWrite:false}))
+  sp.renderOrder=10;sp.position.set(x,y,z);parent.add(sp)
+  let last
+  sp.write=value=>{
+    if(last===value)return
+    last=value;ctx.clearRect(0,0,512,96)
+    ctx.font='bold 48px system-ui'
+    const w=Math.min(512,ctx.measureText(value).width+52)
+    ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect((512-w)/2,3,w,90,24);ctx.fill()
+    ctx.fillStyle='#fff8de';ctx.textAlign='center';ctx.fillText(value,256,64,474)
+    sp.scale.set(height*512/96,height,1);map.needsUpdate=true
+  }
+  sp.write(str);return sp
+}
+const templates={},live=new Map()
+function fallback(key){
+  const g=new T.Group(), spec=catalog[key], joints={root:g}
+  for(const [name,pos] of Object.entries(spec.pivots)){
+    joints[name]=name.startsWith('Knee')?group(joints['Leg'+name.at(-1)],0,-.36,0):group(g,...pos);joints[name].name=name
+  }
+  for(const [type,pos,size,color,joint,name,roll] of spec.parts){
+    const at=pos.map((n,i)=>n-(spec.pivots[joint]?.[i]||0))
+    prop(joints[joint],type,color,...at,...size,roll).name=name
+  }
+  if(!Object.keys(spec.pivots).length)batch(g)
+  return g
+}
+function model(key,x,z,a=0,y=0,parent=scene){
+  const holder=group(parent,x,y,z);holder.rotation.y=a
+  if(!templates[key])templates[key]=fallback(key)
+  holder.add(templates[key].clone())
+  if(!live.has(key))live.set(key,new Set())
+  live.get(key).add(holder)
+  return holder
+}
+const city=group(scene)
+const block=(...v)=>prop(city,'box',...v)
+block('87ad6a',0,-.29,0,130,.4,130)
+for(let z of [0,-17,14]){
+  block('616466',0,-.065,z,67,.06,z===0?7:4)
+  for(let i=-30;i<32;i+=4)block('fff5cf',i,-.02,z,2,.02,.095)
+}
+for(let x of [-11,11])block('666969',x,-.08,0,5,.055,58)
+for(let s of [-1,1])block('dfb88b',0,-.04,s*4.16,17,.06,1.32)
+for(let i=-3;i<4;i++)block('ffefd1',1,-.004,i*.86,2.4,.012,.43)
+for(const [x,z] of houses){
+  block(x>0?'e09460':'e9ce92',x,1.8,z,7,3.6,6)
+  for(let i=0;i<5;i++)block('b64e35',x,3.7+i*.24,z,7.7-i*.79,.29,6.6-i*.75)
+  for(let side of [-1,1])for(let k of [-2,0,2])
+    block('266961',x+k,1.67,z+side*3.02,1.2,1.8,.09)
+}
+for(const [x,z] of trees){
+  prop(city,'tube','94653f',x,2.45,z,.42,5,.42,.07)
+  for(let k=0;k<9;k++){
+    const a=k*2.4,l=1.04
+    const leaf=prop(city,'ball',k%2?'2c8557':'589c48',x-.16+Math.cos(a)*l,4.9+(k%3)*.22,z+Math.sin(a)*l,3.1,.3,.86)
+    leaf.rotation.order='YXZ';leaf.rotation.y=-a;leaf.rotation.z=-.32+k%3*.22
+  }
+  for(let i=0;i<3;i++)prop(city,'ball','805638',x-.36+i*.24,4.55,z+.17,.33,.42,.33)
+}
+for(let i=0;i<50;i++)block('427a52',Math.cos(i*2.4)*39,1,Math.sin(i*2.4)*36,6,3+i%6,5)
+batch(city)
+model('buildings/hotel',0,-9);model('buildings/store',0,8,Math.PI)
+label(scene,'മലബാർ  •  HOTEL',0,4,-14,'#88402b',.94)
+label(scene,'SUPPLY STORE',0,3.35,8.9,'#165d51',.82)
+label(scene,'Kitchen',-4.8,2.22,-12.3)
+label(scene,'Cashier',5.8,1.96,-6)
+model('people/merchant',0,8,Math.PI)
+Object.keys(catalog).filter(k=>k.startsWith('goods/')).forEach((k,i)=>model(k,-1.1+.42*i,6.88,0,1.09))
+const van=model('vehicles/van',10,-1)
+const food=['appam','chai','dosa']
+const tables=seats.map(([x,z],i)=>{
+  model('props/table',x,z);model('props/chair',x,z-1.22)
+  return {tag:label(scene,'',x,2.48,z-.7,'#713630',.55),
+    dishes:food.map(k=>model('food/'+k,x,z,0,.9))}
+})
+const people=names.map(n=>model('people/'+n,0,0))
+const colors=['#186d69','#92452f','#594c91','#286198']
+const team=colors.map((c,i)=>{
+  const g=group(scene),body=model('people/player',0,0,0,0,g)
+  const tag=label(g,'',0,2.68,0,c,.61)
+  const ring=new T.Mesh(new T.RingGeometry(.47,.55,32),new T.MeshBasicMaterial({color:0xffcf4b,side:T.DoubleSide}))
+  ring.rotation.x=-Math.PI/2;ring.position.y=.034;g.add(ring)
+  return {g,body,tag,ring}
+})
+const spill=prop(scene,'ball','985532',-6,.025,-5,1.35,.035,.89)
+const mop=label(scene,'Mop',-6,.68,-5)
+
+function joint(g,name){
+  let part=g.getObjectByName(name)
+  if(!part)g.traverse(o=>{if(o.name.startsWith(name))part=o})
+  return part
+}
+function pose(g,walk,sit,time){
+  for(let side of ['L','R']){
+    const leg=joint(g,'Leg'+side),arm=joint(g,'Arm'+side)
+    const phase=walk?Math.sin(time*10)*.53*(side==='L'?1:-1):0
+    if(leg)leg.rotation.x=sit?-1.42:phase
+    const knee=joint(g,'Knee'+side)
+    if(knee)knee.rotation.x=sit?1.42:0
+    if(arm)arm.rotation.x=sit?-.65:-phase
+  }
+}
+let last=0,first=true
+function draw(s,id,ms,yaw,zoom){
+  const p=s.players[id];if(!p)return
+  const t=ms/1000,f=first?1:1-Math.exp(-18*Math.min(.15,t-last));last=t
+  for(const v of team)v.g.visible=false
+  for(const [key,u] of Object.entries(s.players)){
+    const {g,body,tag,ring}=team[u.slot]
+    g.visible=s.van.driver!==key
+    if(g.position.distanceTo(new T.Vector3(u.x,0,u.z))>4)g.position.set(u.x,0,u.z)
+    g.position.lerp(new T.Vector3(u.x,0,u.z),f)
+    body.rotation.y=u.a;ring.visible=key===id
+    tag.write((key===id?'You':'P'+(u.slot+1))+' · '+u.role)
+    pose(body,u.walk,false,t)
+  }
+  van.position.lerp(new T.Vector3(s.van.x,0,s.van.z),f);van.rotation.y=s.van.a
+  if(s.players[s.van.driver]?.walk)for(const n of ['FL','FR','BL','BR']){
+    const w=joint(van,'Wheel'+n);if(w)w.rotation.x=t*18
+  }
+  spill.visible=mop.visible=!!s.dirt
+  people.forEach(o=>o.visible=false)
+  s.tables.forEach((v,i)=>{
+    const [x,z]=seats[i],{tag,dishes}=tables[i]
+    tag.visible=v.phase!=='free'
+    tag.write('T'+(i+1)+' '+(v.phase==='order'?v.dish:v.phase==='cooking'?Math.ceil(v.until-s.time)+'s':v.phase))
+    dishes.forEach((o,k)=>o.visible=food[k]===v.dish&&['eating','bill','dirty','leaving'].includes(v.phase))
+    if(v.who==null)return
+    const g=people[v.who],out=v.phase==='leaving',walk=out||v.phase==='arriving'
+    const r=walk?Math.min(1,Math.max(0,out?(v.until-s.time)/4:1-(v.until-s.time)/4)):1
+    const lane=i===2?3.76:i===0?-3.75:i===1?-1.22:x+(x>0?-1:1)*1.32
+    const a=Math.min(1,r/.75),b=Math.max(0,(r-.75)*4)
+    g.visible=true;g.position.set(lane+(x-lane)*b,walk?0:-.22,-2+(z+.78)*a)
+    g.rotation.y=walk?(r<.75?Math.PI:Math.sign(x-lane)*Math.PI/2)+(out?Math.PI:0):0
+    pose(g,walk,!walk,t)
+  })
+  const wide=cam.aspect<.8?Math.min(1.58,.8/cam.aspect):1
+  const target=s.van.driver===id?van.position:team[p.slot].g.position
+  const distance=zoom*wide*(s.van.driver===id?1.23:1)
+  cam.position.set(target.x+Math.sin(yaw)*distance*.55,distance*.84,target.z+Math.cos(yaw)*distance*.55)
+  cam.lookAt(target.x,.35,target.z);first=false
+  renderer.render(scene,cam)
+}
+
+return draw})()
+;(()=>{
+
+
+const $=sel=>document.querySelector(sel)
+const url=new URL(location.href)
+let code=url.searchParams.get('room')
+const valid=k=>/^[A-Z0-9]{8}$/.test(k||'')
+const isHost=!valid(code)
+if(isHost){
+  try{if(!url.searchParams.has('new'))code=localStorage.getItem('hs-latest')}catch{}
+  if(!valid(code))code=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[n%36]).join('')
+  history.replaceState(null,'',url.pathname)
+  url.search='';url.searchParams.set('room',code)
+}
+const socket=roomSocket(code,isHost)
+let s,p,yaw=0,zoom=18,joy=[0,0],timer,mode='',keys=new Set(),lastMode=''
+const modal=$('dialog'),buttons=[...document.querySelectorAll('nav button')]
+function note(str){$('#toast').textContent=str;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3000)}
+const send=data=>{if(socket.connected)socket.emit('act',data)}
+function show(type){
+  mode=type;lastMode=''
+  keys.clear();resetPad()
+  if(!modal.open)modal.showModal()
+  contents()
+}
+function contents(){
+  if(!s||!p||!modal.open)return
+  const row=(a,b)=>'<div><span>'+a+'</span><b>'+b+'</b></div>'
+  $('h2').textContent={shop:'Ravi’s groceries',ledger:'Shift ledger',invite:'Invite friends'}[mode]
+  let h=''
+  if(mode==='invite'){
+    if(lastMode==='invite')return
+    h='Room '+code+' · '+Object.keys(s.players).length+'/4 players<p><span id="connection"></span><br>Share with up to three friends you trust. The host keeps this tab open.</p><input readonly><p><button id="copy">Copy link</button> <a style="color:wheat" href="./?new=1">New room</a></p>'
+  }else{
+    h=row('Cash','₹'+s.cash)
+    if(mode==='ledger'){
+      h+=row('Sales','₹'+s.sales)+row('Net costs','₹'+s.cost)+row('Cash profit','₹'+(s.sales-s.cost))+row('Lifetime bonuses','₹'+s.bonus)
+      h+=goals(s).map(([n,k,label])=>row(label,n+' / '+k)).join('')
+      h+=row('Kitchen level '+s.level,s.level<4?'<button id="upgrade">Upgrade ₹200</button>':'Maximum')
+      if(done(s))h+='<button id="next">Close day · collect ₹100</button>'
+    }
+    h+='<h3>Pantry</h3>'+Object.entries(prices).map(([k,c])=>row(k+' × '+s.stock[k],mode==='shop'?(s.stock[k]?'<button data-sell="'+k+'">Return</button> ':'')+'<button data-buy="'+k+'">Buy ₹'+c+'</button>':'₹'+c+' each')).join('')
+    h+='<h3>Menu</h3>'+Object.entries(menu).map(([k,[c,...need]])=>row(k+' ₹'+c,need.join(' + '))).join('')
+    h+='<p>Cook at the stove, serve at the numbered table in any role, then collect at the till. Cleaning uses one soap per action.</p>'
+  }
+  if(h===lastMode)return
+  lastMode=mode==='invite'?'invite':h
+  $('article').innerHTML=h
+  if(mode==='invite'){$('input').value=url.href;$('#connection').textContent=socket.status||'Connecting…'}
+}
+$('article').onclick=async e=>{
+  if(e.target.id==='upgrade')send({upgrade:true})
+  if(e.target.dataset.sell)send({sell:e.target.dataset.sell})
+  if(e.target.dataset.buy)send({buy:e.target.dataset.buy})
+  if(e.target.id==='next'){send({next:true});modal.close()}
+  if(e.target.id==='copy'){
+    $('input').select()
+    try{await navigator.clipboard.writeText(url.href);e.target.textContent='Copied'}
+    catch{e.target.textContent='Select and copy above'}
+  }
+}
+$('#close').onclick=()=>modal.close()
+$('#ledger').onclick=()=>{if(p)show('ledger')}
+$('#invite').onclick=()=>{if(p)show('invite');else note('Waiting for host…')}
+buttons.forEach((b,i)=>b.onclick=()=>send({role:roles[i]}))
+function use(){
+  if(!p||modal.open)return
+  if(near(s,p)==='shop')show('shop')
+  else send({})
+}
+$('#use').onclick=use
+socket.on('notice',msg=>{
+  note(msg)
+  if(msg.startsWith('Room full'))$('#tasks').innerHTML='Room full. <a style="color:wheat" href="./?new=1">Start a new room</a>'
+})
+socket.on('disconnect',reason=>{if(reason!=='io server disconnect')$('#tasks').textContent='Reconnecting…'})
+socket.on('connect_error',()=>$('#tasks').textContent='Connection failed. Check the host.')
+socket.on('state',state=>{
+  s=state;p=s.players[socket.id];if(!p)return
+  $('#day').textContent='DAY '+s.day+' · '+Object.keys(s.players).length+'/4'
+  $('#ledger').textContent='₹'+s.cash+'  ›'
+  $('#tasks').innerHTML=done(s)?'Day complete!<br>Tap ₹ to close':goals(s).map(([n,k,label])=>(n>=k?'✓ ':'')+label+' '+n+'/'+k).join('<br>')
+  buttons.forEach((b,i)=>b.classList.toggle('on',p.role===roles[i]))
+  $('#use').textContent=(matchMedia('(pointer:coarse)').matches?'':'E · ')+hint(s,p)
+  contents()
+})
+$('#guide').textContent='WASD · Drag to orbit · 1–3 roles · ₹ ledger'
+window.addEventListener('keydown',e=>{
+  if(modal.open)return
+  keys.add(e.code)
+  if(e.repeat)return
+  if(e.code==='KeyE')use()
+  if(['Digit1','Digit2','Digit3'].includes(e.code))buttons[Number(e.code.at(-1))-1].click()
+  if(e.code==='KeyB')show('ledger')
+})
+window.addEventListener('keyup',e=>keys.delete(e.code))
+window.addEventListener('blur',()=>{keys.clear();resetPad()})
+const pad=$('#pad'),canvas=$('canvas')
+let stick,drag
+function resetPad(){stick=null;joy=[0,0];$('#pad i').style.transform='none'}
+function movePad(e){
+  if(e.pointerId!==stick)return
+  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,z=e.clientY-r.top-r.height/2
+  const d=Math.max(36,Math.hypot(x,z))
+  joy=[x/d,z/d];$('#pad i').style.transform='translate('+x/d*36+'px,'+z/d*36+'px)'
+}
+pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);movePad(e)}
+pad.onpointermove=movePad
+pad.onlostpointercapture=resetPad
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e.clientX}
+canvas.onpointermove=e=>{
+  if(drag==null)return
+  yaw-=(e.clientX-drag)*.008;drag=e.clientX
+}
+canvas.onlostpointercapture=()=>drag=null
+canvas.onwheel=e=>zoom=Math.max(11,Math.min(28,zoom+e.deltaY*.012))
+setInterval(()=>{
+  if(!socket.connected||!p)return
+  const held=(a,b)=>Number(keys.has(a)||keys.has(b))
+  const x=joy[0]+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
+  const z=joy[1]+held('KeyS','ArrowDown')-held('KeyW','ArrowUp')
+  const c=Math.cos(yaw),q=Math.sin(yaw)
+  socket.volatile.emit('move',modal.open?[0,0]:[x*c+z*q,z*c-x*q])
+},50)
+function frame(ms){if(s&&p)draw(s,socket.id,ms,yaw,zoom);requestAnimationFrame(frame)}
+requestAnimationFrame(frame)
+
+})()
+}catch(e){console.error(e);document.querySelector("#tasks").textContent="Could not start 3D. Enable WebGL 2 and reload."}
+</script></body></html>
