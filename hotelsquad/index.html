@@ -88,12 +88,29 @@ dialog.tour::backdrop{background:#08120fe0}
  .tour footer{font-size:12px;padding-top:5px}
  #guide{display:none}
 }
+dialog.studio{width:min(540px,96vw);padding:16px;max-height:96dvh;background:#102b29}
+dialog.studio::backdrop{background:#061514ce}
+.studio h2{margin:6px 0 17px}
+#stage{height:clamp(170px,41dvh,365px);border-radius:18px;overflow:hidden;background:radial-gradient(ellipse at 50% 58%,#5b8673,#254b45 62%,#163632);cursor:grab}
+#stage:active{cursor:grabbing}
+#stage,#stage canvas{touch-action:none}
+#stage canvas{position:static;width:100%;height:100%;pointer-events:none}
+.switches,.pager{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:9px 0}
+.switches button{flex:1 1 auto;padding:10px 3px;font-size:13px}
+.switches .selected{background:#ffd078;color:#183432}
+.pager select{font:inherit;font-size:16px;font-weight:700;background:#183a36;color:#ffedcd;border:1px solid #ffe9bd3b;border-radius:11px;text-align:center;padding:10px 3px;min-width:0;flex:1}
+.pager button{font-size:25px;padding:3px 13px;color:#ffd078}
+.meta,.caption{text-align:center;font-size:13px;font-weight:400}
+.meta strong{color:#ffd078;font-size:16px}
+.caption{color:#b7cfc7;font-size:12px;margin-top:4px}
+@media(max-width:400px){dialog.studio{padding:10px}.switches button{font-size:12px}.pager select{font-size:14px}}
+@media(max-height:490px){dialog.studio{padding:7px 12px}.studio h2{font-size:18px;margin:4px}.studio #close{padding:6px 10px}.switches{margin-right:54px}.switches,.pager{padding:4px 0}.switches button,.pager select{padding:5px}#stage{height:max(128px,calc(95dvh - 198px))}.caption{margin:0}}
 </style>
 
 </head>
 <body>
 <header><div><small>KOCHI &nbsp; / &nbsp; <span id="day">DAY 1</span></small><b>Hotel Squad</b></div>
-<button id="ledger">₹300</button><button id="tour" aria-label="3D Tour" aria-haspopup="dialog" title="Thepanyakki tour (T)">3D<span> Tour</span></button><button id="invite">Invite</button></header>
+<button id="ledger">₹300</button><button id="tour" aria-label="3D Menu" aria-haspopup="dialog" title="Dishes, people & truck (M)">3D<span> Menu</span></button><button id="invite">Invite</button></header>
 <div id="tips"></div><aside id="tasks">Connecting…</aside>
 <div id="reticle"></div><div id="guide"></div><div id="toast" role="status"></div>
 <div id="pad"><i></i></div>
@@ -102,12 +119,47 @@ dialog.tour::backdrop{background:#08120fe0}
 <dialog aria-labelledby="dialog-title"><button id="close" aria-label="Close">✕</button><h2 id="dialog-title"></h2><article></article></dialog>
 <script type="module">
 try{
- const {buildHotel}=await import("./malabar.js")
+ const {buildHotel}=await import("./malabar.js?v=menu12")
  const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js').catch(()=>import('https://unpkg.com/three@0.170.0/build/three.module.js'))
+const kits=(await import('./kerala-kits.js')).createKits(T)
 // Shared layout and rules. Only the server applies actions.
 const roles=['Cook','Cleaner','Cashier']
-const prices={rice:12,coconut:10,dal:9,tea:5,milk:8,soap:4}
-const menu={appam:[65,'rice','coconut'],dosa:[60,'rice','dal'],chai:[35,'tea','milk']}
+const prices={rice:12,coconut:10,dal:9,tea:2,milk:3,flour:8,beef:58,chicken:52,spices:8,vegetables:12,chickpeas:11,coffee:5,banana:6,lime:4,sugar:2,soap:4}
+// Stable keys keep earlier tickets valid. Sell prices and art come from the same catalogue.
+const recipes={
+ appam:['appam_stew','Appam & stew','rice','coconut','vegetables'],
+ dosa:['masala_dosa','Masala dosa','rice','dal','vegetables'],
+ chai:['chaya','Chaya','tea','milk'],
+ biryani:['chicken_biryani','Chicken biryani','rice','chicken','spices'],
+ porotta:['porotta_beef','Porotta & beef','flour','beef','spices'],
+ sadya:['sadya','Sadya','rice','coconut','dal','vegetables'],
+ puttu:['puttu_kadala','Puttu & kadala','rice','coconut','chickpeas'],
+ kaapi:['kaapi','Kaapi','coffee','milk'],
+ pazham:['pazham_pori','Pazham pori','banana','flour'],
+ vada:['vada_samosa','Vada & samosa','dal','flour'],
+ shake:['sharjah_shake','Sharjah shake','banana','milk','sugar'],
+ lime:['fresh_lime','Fresh lime','lime','sugar']
+}
+const foodKeys=Object.keys(recipes)
+const info=k=>kits.foods.find(m=>m.id===recipes[k][0])
+const dishName=k=>recipes[k]?.[1]||'Meal'
+const menu=Object.fromEntries(foodKeys.map(k=>[k,[Number(info(k).price.replace(/\D/g,'')),...recipes[k].slice(2)]]))
+const pantry=()=>Object.fromEntries(Object.keys(prices).map(k=>[k,k==='soap'?18:k==='rice'?12:8]))
+const occupants=s=>Object.values(s.players).filter(u=>u.seat!=null)
+function disembark(s,id){
+ const player=s.players[id]
+ if(!player||player.seat==null)return
+ delete player.seat
+ if(s.van.driver!==id)return
+ s.van.speed=0;s.van.steer=0;s.van.braking=false
+ const next=Object.entries(s.players).filter(([,u])=>u.seat!=null).sort((a,b)=>a[1].seat-b[1].seat)[0]
+ s.van.driver=next?.[0]??null
+ if(next)next[1].seat=0
+}
+function outsideTruck(c,x,z){
+ const dx=x-c.x,dz=z-c.z
+ return Math.abs(dx*Math.cos(c.a)-dz*Math.sin(c.a))>1.32||Math.abs(dx*Math.sin(c.a)+dz*Math.cos(c.a))>2.78
+}
 const names=['anu','binu','dev','leela','ram']
 // Shared metre coordinates for meshes, interaction checks and guest paths.
 const hotelZ=-11, hotelWalls=[]
@@ -148,7 +200,7 @@ function inRoom(x,z){
 const dist=(a,b)=>Math.hypot(a.x-b[0],a.z-b[1])
 function fresh(){
   return {players:{},van:{x:10,z:-1,a:Math.PI/2,driver:null},day:1,cash:300,
-    stock:{rice:12,coconut:8,dal:8,tea:8,milk:8,soap:18},tables:seats.map(()=>({phase:'free'})),
+    stock:pantry(),tables:seats.map(()=>({phase:'free'})),
     sales:0,cost:0,paid:0,washed:0,dirt:0,served:0,spawn:0,next:1,time:0,bonus:0,level:1}
 }
 function join(s,id){
@@ -158,22 +210,22 @@ function join(s,id){
   return true
 }
 function leave(s,id){
-  if(s.van.driver===id)s.van.driver=null
+  disembark(s,id)
   delete s.players[id]
 }
 function goals(s){
   const count=Math.min(5,2+s.day)
-  return [[s.paid,count,'Bills'],[s.served,1,'Appam'],[s.washed,count,'Tables'],[s.sales,40*count,'Sales ₹'],[s.dirt===0?1:0,1,'Floor']]
+  return [[s.paid,count,'Bills'],[s.served,1,dishName(s.special||'appam')],[s.washed,count,'Tables'],[s.sales,40*count,'Sales ₹'],[s.dirt===0?1:0,1,'Floor']]
 }
 function done(s){return goals(s).every(([n,target])=>n>=target)}
 function near(s,p){
-  if(p===s.players[s.van.driver])return 'exit'
+  if(p.seat!=null)return 'exit'
   const spots={...stations}
   seats.forEach((xy,i)=>spots['T'+i]=xy)
-  if(!s.van.driver)spots.van=[s.van.x,s.van.z]
+  if(occupants(s).length<4)spots.van=[s.van.x,s.van.z]
   return Object.keys(spots).filter(k=>{
     const [x,z]=spots[k]
-    if(k==='van'||k==='shop')return inRoom(p.x,p.z)==='street'&&dist(p,spots[k])<=(k==='van'?3:2.22)
+    if(k==='van'||k==='shop')return inRoom(p.x,p.z)==='street'&&dist(p,spots[k])<=(k==='van'?3.25:2.22)
     if(k==='floor'&&!s.dirt)return false
     if(k==='floor')return Math.abs(p.x)<1&&p.z>=-13.5&&p.z<=-10.6
     return inRoom(p.x,p.z)===inRoom(x,z)&&dist(p,spots[k])<=(k==='stove'?2.12:1.83)
@@ -183,13 +235,13 @@ function near(s,p){
 const ticket=(s,phase)=>s.tables.findIndex(t=>t.phase===phase)
 function hint(s,p){
   const key=near(s,p), i=ticket(s,'order'), j=ticket(s,'bill')
-  if(key==='stove')return i<0?'No orders':'Cook '+s.tables[i].dish+' · T'+(i+1)
+  if(key==='stove')return i<0?'No orders':'Cook '+dishName(s.tables[i].dish)+' · T'+(i+1)
   if(key==='till')return j<0?'No bills':'Collect ₹'+menu[s.tables[j].dish][0]+' · T'+(j+1)
   if(key?.startsWith('T')){
     const t=s.tables[+key.slice(1)]
-    return 'T'+(+key.slice(1)+1)+' · '+(({free:'Available',ready:'Serve '+t.dish,dirty:'Wipe table',order:'Cook '+t.dish+' at stove',bill:'Collect at till'})[t.phase]||t.phase)
+    return 'T'+(+key.slice(1)+1)+' · '+(({free:'Available',ready:'Serve '+dishName(t.dish),dirty:'Wipe table',order:'Cook '+dishName(t.dish)+' at stove',bill:'Collect at till'})[t.phase]||t.phase)
   }
-  return ({shop:'Optional restock',van:'Drive van',exit:'Park & exit',floor:'Mop floor'})[key]||'Move closer'
+  return ({shop:'Optional restock',van:s.van.driver?'Ride along':'Drive truck',exit:p.seat?'Leave truck':'Park & exit',floor:'Mop floor'})[key]||'Move closer'
 }
 function consume(s,k){
   if(s.stock[k]>0){s.stock[k]--;return}
@@ -201,6 +253,7 @@ function act(s,id,m){
   if(!p||!m||typeof m!=='object')return
   if(roles.includes(m.role)){p.role=m.role;return m.role}
   if(m.next&&done(s)){
+    s.special=s.tables.find(t=>['arriving','order','cooking','ready'].includes(t.phase))?.dish||foodKeys[s.spawn%foodKeys.length]
     s.cash+=100
     Object.assign(s,{day:s.day+1,sales:0,cost:0,paid:0,washed:0,served:0,bonus:s.bonus+100})
     return 'New day · ₹100 bonus'
@@ -212,11 +265,24 @@ function act(s,id,m){
   }
   const key=near(s,p)
   if(!key)return 'Move closer'
-  if(key==='van'){s.van.driver=id;s.van.speed=0;p.walk=false;return 'Drive with movement controls'}
+  if(key==='van'){
+    if(Math.abs(s.van.speed||0)>.35)return 'Wait for the truck to stop'
+    const seat=[0,1,2,3].find(i=>!occupants(s).some(u=>u.seat===i))
+    if(seat==null)return 'Truck full'
+    if(seat===0){s.van.driver=id;s.van.speed=0;s.van.braking=false}
+    Object.assign(p,{seat,walk:false,x:s.van.x,z:s.van.z})
+    return seat?'Passenger · seat '+(seat+1):'Driver · 3 passenger seats'
+  }
   if(key==='exit'){
-    for(let i=0;i<12;i++){
-      let x=s.van.x+2.65*Math.sin(i*Math.PI/6), z=s.van.z+2.65*Math.cos(i*Math.PI/6)
-      if(clear(x,z,.29)){Object.assign(p,{x,z});s.van.driver=null;s.van.speed=0;return 'Parked'}
+    if(p.seat&&Math.abs(s.van.speed||0)>.35)return 'Wait for the truck to stop'
+    for(const d of [1.72,2.2,3.05,3.65])for(let i=0;i<12;i++){
+      const a=s.van.a+(p.seat%2?1:-1)*Math.PI/2+i*Math.PI/6
+      const x=s.van.x+d*Math.sin(a),z=s.van.z+d*Math.cos(a)
+      if(clear(x,z,.29)&&outsideTruck(s.van,x,z)&&!Object.values(s.players).some(u=>u!==p&&u.seat==null&&dist(u,[x,z])<.55)){
+        const driver=p.seat===0
+        disembark(s,id);Object.assign(p,{x,z,walk:false})
+        return driver?'Parked':'Left truck'
+      }
     }
     return 'Move to open road'
   }
@@ -246,7 +312,7 @@ function act(s,id,m){
   if(key==='stove'){
     if(p.role!=='Cook')return 'Switch to Cook'
     for(const k of menu[t.dish].slice(1))consume(s,k)
-    Object.assign(t,{phase:'cooking',until:s.time+4-(s.level-1)*.7})
+    Object.assign(t,{phase:'cooking',until:s.time+4-(s.level-1)*.7});p.cookingUntil=t.until
     return 'Cooking for T'+(i+1)
   }
   if(key==='till'){
@@ -258,7 +324,7 @@ function act(s,id,m){
   }
   if(t.phase==='ready'){
     Object.assign(t,{phase:'eating',until:s.time+5})
-    if(t.dish==='appam')s.served++
+    if(t.dish===(s.special||'appam'))s.served++
     s.dirt++
     return 'Served'
   }
@@ -323,23 +389,26 @@ function tick(s,inputs,dt){
       if(Math.abs(car.speed)<.035)car.speed=0
       car.a-=u*dt*1.9*Math.min(1,Math.abs(car.speed)*.55)*Math.sign(car.speed)
       const x=car.x+Math.sin(car.a)*car.speed*dt,z=car.z+Math.cos(car.a)*car.speed*dt
-      if(clear(x,z,2.04)){car.x=x;car.z=z}else car.speed=0
+      car.steer=-u*.48;car.braking=v>0
+      if(clear(x,z,2.62)){car.x=x;car.z=z}else car.speed=0
       Object.assign(p,{x:car.x,z:car.z,walk:Math.abs(car.speed)>.1})
     }else{
+      if(p.seat!=null)continue
       const speed=3.45*dt/Math.max(1,Math.hypot(u,v))
       p.walk=!!(u||v)
       if(Number.isFinite(look))p.a=look
       else if(p.walk)p.a=Math.atan2(u,v)
-      const ok=(x,z)=>clear(x,z,.28)&&Math.hypot(x-s.van.x,z-s.van.z)>1.55
+      const ok=(x,z)=>clear(x,z,.28)&&outsideTruck(s.van,x,z)
       if(ok(p.x+u*speed,p.z))p.x+=u*speed
       if(ok(p.x,p.z+v*speed))p.z+=v*speed
     }
   }
+  for(const p of occupants(s))if(p.seat>0)Object.assign(p,{x:s.van.x,z:s.van.z,a:s.van.a,walk:false})
   if(s.time>=s.next){
     const i=seatOrder.map((_,k)=>seatOrder[(k+s.spawn)%seatOrder.length]).find(j=>s.tables[j].phase==='free')
     const who=names.findIndex((_,k)=>!s.tables.some(t=>t.who===k))
     if(i!=null&&who>=0){
-      s.tables[i]={phase:'arriving',dish:['appam','dosa','chai'][s.spawn++%3],who,until:s.time+guestPaths[i].duration}
+      s.tables[i]={phase:'arriving',dish:foodKeys[s.spawn++%foodKeys.length],who,until:s.time+guestPaths[i].duration}
       s.next=s.time+Math.max(6,13-s.day)
     }
   }
@@ -398,21 +467,6 @@ box('MerchantDesk',0,.5,1.1,5,1,1,wood)
 box('Top',0,1.04,1.1,5.12,.08,1.1,gold)
 for(let s of [-1,1])for(let i=0;i<5;i++)
   ball('Produce',s*(1+i*.29),1.25,1.1,.32,.32,.32,s>0?'ee6331':'94bc4b')
-asset('vehicles/van',{WheelFL:[-.91,.39,1.18],WheelFR:[.91,.39,1.18],WheelBL:[-.91,.39,-1.18],WheelBR:[.91,.39,-1.18]})
-box('Chassis',0,.84,0,1.86,.92,3.74,green)
-box('Cargo',0,1.63,-.67,1.84,1.19,2.35,cream)
-box('Cab',0,1.6,1.05,1.79,.85,1.06,'355663')
-box('Roof',0,2.08,1.05,1.88,.14,1.19,cream)
-for(let s of [-1,1]){
-  box('Headlamp',s*.59,.91,1.88,.39,.26,.08,gold)
-  box('Stripe',s*.93,1.56,-.66,.03,.2,2.3,tile)
-  for(let z of [-1.18,1.18]){
-    let joint='Wheel'+(z>0?'F':'B')+(s>0?'R':'L')
-    tube('Tyre',s*.91,.39,z,.78,.25,.78,dark,joint,Math.PI/2)
-    tube('Hub',s*1.05,.39,z,.41,.05,.41,steel,joint,Math.PI/2)
-  }
-}
-
 for(let id of ['rice','coconut','tea','milk','dal','soap']){
   asset('goods/'+id)
   if(id==='coconut')ball('Husk',0,.17,0,.34,.34,.34,wood)
@@ -421,21 +475,6 @@ for(let id of ['rice','coconut','tea','milk','dal','soap']){
     tube('Label',0,.24,0,.3,.08,.3,cream)
   }
 }
-for(let id of ['appam','dosa','chai']){
-  asset('food/'+id)
-  tube('Plate',0,.035,0,.72,.07,.72,cream)
-  if(id==='chai'){
-    tube('Cup',0,.22,0,.27,.3,.27,steel)
-    tube('Tea',0,.375,0,.24,.01,.24,wood)
-  }else{
-    tube('Leaf',0,.075,0,.64,.02,.61,green)
-    if(id==='appam')for(let i=0;i<3;i++)tube('Appam',-.05,.11+i*.045,0,.42,.046,.42,cream)
-    else box('Dosa',0,.14,0,.52,.11,.24,gold)
-    tube('Chutney',.09,.126,.21,.13,.08,.13,tile)
-  }
-}
-
-
 return models})()
 function roomSocket(code,isHost){
   const listeners={},links=new Map(),input={},seen={},actions={}
@@ -446,7 +485,7 @@ function roomSocket(code,isHost){
   }}
   api.volatile=api
   let state,peer,uplink,online=false,serial=0,closed=false
-  const sid='hotelsquad-v1-'+code,hostId='hsquad-malabar-'+code
+  const sid='hotelsquad-v1-'+code,hostId='hsquad-crew-'+code
   function save(){
     if(!isHost)return
     try{localStorage.setItem(sid,JSON.stringify({...state,players:{},van:{...state.van,driver:null}}));localStorage.setItem('hs-latest',code)}catch{}
@@ -503,7 +542,9 @@ function roomSocket(code,isHost){
     state=state||fresh()
     // Expand old five-table saves without discarding the cash, day or open tickets.
     while(state.tables.length<seats.length)state.tables.push({phase:'free'})
-    if(!clear(state.van.x,state.van.z,2.04))state.van=fresh().van
+    state.stock={...pantry(),...state.stock}
+    state.van.speed=0;state.van.steer=0;state.van.braking=false
+    if(!clear(state.van.x,state.van.z,2.62))state.van=fresh().van
     join(state,'local');api.connected=true
     let n=0
     setInterval(()=>{
@@ -686,120 +727,74 @@ function model(key,x,z,a=0,y=0,parent=scene){
   live.get(key).add(holder)
   return holder
 }
-const styles=[
- ['a76541','f7edd6','184f47','211711','chef'],
- ['87472b','91cacc','204350','231715','bun'],
- ['b7744b','c96936','392b2d','261916','beard'],
- ['733e28','ecbd70','6e3431','1c1513','braid'],
- ['ae6446','b24c52','78323d','1c1613','bun'],
- ['77432c','5a9aab','f3e6ca','291c17','beard'],
- ['b97752','d8a140','303e58','271b14','curl'],
- ['975636','745075','4f3348','291914','braid'],
- ['895135','77845f','443c34','b8ab93','grey'],
- ['a35b38','e89646','ede0cc','241b15','beard']]
-const clothMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.78})
-function form(g,c,rows){
- const geo=new T.LatheGeometry(rows.map(([y,r])=>new T.Vector2(r,y)),20)
- const obj=new T.Mesh(geo,mesh('ball',c).material);g.add(obj);return obj
+// Keep animated joints free. Share geometry and instance repeated rigid details per joint.
+const cache=new Map()
+function optimise(g){
+  const sets=new Map()
+  for(const o of [...g.children]){
+    if(!o.isMesh){optimise(o);continue}
+    if(o.isInstancedMesh||o.material.transparent||o.children.length)continue
+    const geo=o.geometry
+    if(geo.type==='BoxGeometry'){
+      const {width,height,depth}=geo.parameters
+      o.scale.multiply(new T.Vector3(width,height,depth));o.geometry=shapes.box
+    }else if(['SphereGeometry','CapsuleGeometry','CylinderGeometry','TorusGeometry','ConeGeometry','DodecahedronGeometry'].includes(geo.type)){
+      const key=geo.type+JSON.stringify(geo.parameters)
+      if(!cache.has(key))cache.set(key,geo)
+      o.geometry=cache.get(key)
+    }
+    const k=o.material.uuid+o.geometry.uuid
+    if(!sets.has(k))sets.set(k,[])
+    sets.get(k).push(o)
+  }
+  for(const list of sets.values()){
+    if(list.length<2)continue
+    const inst=new T.InstancedMesh(list[0].geometry,list[0].material,list.length)
+    list.forEach((o,i)=>{o.updateMatrix();inst.setMatrixAt(i,o.matrix);o.removeFromParent()})
+    inst.castShadow=inst.receiveShadow=true
+    g.add(inst)
+  }
 }
-function citizen(n,x=0,z=0,parent=scene){
- const [skin,shirt,pants,hair,style]=styles[n],lady=style==='braid'||style==='bun'
- const g=group(parent,x,0,z),torso=group(g,0,.91,0),head=group(torso,0,.69,0)
- torso.name='Chest';head.name='Head'
- const ball=(p,c,...a)=>prop(p,'ball',c,...a),tube=(p,c,...a)=>prop(p,'tube',c,...a)
- const trim='d7ad61'
- const body=form(torso,shirt,[[-.135,.19],[0,.183],[.12,.164],[.3,.212],[.406,.223],[.47,.145],[.52,.073]])
- body.scale.set(lady?.9:1,1,.69)
- tube(torso,skin,0,.535,0,.141,.19,.15)
- tube(torso,pants,0,.483,0,.23,.047,.197)
- if(n<4){
-  const apron=form(torso,pants,[[-.24,.215],[-.06,.204],[.07,.189],[.24,.219],[.31,.223]])
-  apron.scale.set(lady?.9:1,1,.74)
-  prop(torso,'box',pants,0,.021,.153,.20,.127,.017)
-  prop(torso,'box',trim,0,.084,.166,.20,.007,.01)
-  for(let side of [-1,1]){
-    prop(torso,'box',pants,side*.103,.39,.121,.033,.19,.026,-side*.23)
-    ball(torso,trim,side*.12,.29,.142,.023,.023,.016)
+const P=kits.presets
+const looks=[P.chef,{...P.femaleCustomer,outfit:'churidar',hair:'braid',topColor:'#207b74',bottomColor:'#efcf8d'},P.cashier,
+ {...P.waiter,topColor:'#7299c5'},
+ {...P.femaleCustomer,topColor:'#a11b42'},P.maleCustomer,
+ {...P.maleCustomer,hair:'curly',facial:'none',topColor:'#cf833e',skin:'#8d5939'},
+ {...P.femaleCustomer,outfit:'churidar',hair:'braid',topColor:'#6266a1',bottomColor:'#e1c6a3'},
+ {...P.cashier,topColor:'#59839e',skin:'#784a36'},
+ {...P.cashier,topColor:'#ce7935',skin:'#9d603b',glasses:false}]
+function character(i){
+  const c=kits.CharacterFactory.createKeralaCharacter({...looks[i],prop:'none'})
+  const animator=new kits.CharacterAnimator(c)
+  c.setProp('none');optimise(c.root)
+  c.props.spatula.rotation.x=1.28
+  c.props.tray.rotation.x=Math.PI/2
+  animator.time=i*.49;animator.blinkTimer=1+i*.34
+  const g=new T.Group();g.add(c.root)
+  g.animate=(state,dt)=>{
+    if(animator.state!==state)animator.setAnimation(state)
+    animator.update(dt)
+    if(state==='sit')c.root.position.y=i===4||i===7?.025:0
+    else c.root.position.y=0
   }
- }else if(lady){
-  prop(torso,'box',pants,0,.216,.143,.124,.553,.023,-.49)
-  prop(torso,'box',trim,.058,.193,.157,.007,.55,.01,-.49)
- }else for(let j=0;j<4;j++)ball(torso,'f8dfb1',0,.123+j*.078,.126+.023*Math.sin(j*.86),.016,.016,.012)
- const face=form(head,skin,[[-.121,.022],[-.104,.071],[-.055,.101],[.005,.115],[.075,.11],[.13,.079],[.154,.002]])
- face.scale.z=1.055
- ball(head,hair,0,.078,-.041,.249,.219,.216)
- for(let i=-4;i<=4;i++){
-  const k=i/4
-  ball(head,hair,k*.098,.113-.042*k*k+.01*Math.cos(i*4),.055-.04*k*k,.069,.079+.011*Math.sin(i),.111,.35*k)
- }
- if(lady){
-  ball(head,hair,0,.045,-.144,.16,.161,.139)
-  if(style==='braid')for(let i=0;i<8;i++)ball(head,hair,.022*Math.sin(i*3),-.025-i*.052,-.151,.103-i*.006,.11,.082)
-  ball(head,'9f3529',0,.047,.116,.014,.016,.008)
- }
- if(style==='chef'){
-  tube(head,'fff4dc',0,.131,-.007,.27,.11,.27)
-  for(let i=0;i<8;i++)ball(head,'f8efdd',Math.sin(i*.785)*.089,.203,Math.cos(i*.785)*.089,.15,.145,.15)
-  ball(head,'fff9ec',0,.232,0,.228,.102,.23)
- }
- ball(head,skin,0,-.019,.113,.035,.073,.044)
- ball(head,skin,0,-.043,.121,.05,.029,.037)
- ball(head,'703933',0,-.073,.096,.077,.013,.016)
- if(style==='beard'||style==='grey'){
-  ball(head,hair,0,-.101,.027,.163,.079,.143)
-  for(let s of [-1,1])ball(head,hair,s*.028,-.058,.103,.072,.018,.023,-s*.18)
- }
- for(let s of [-1,1]){
-  ball(head,skin,s*.11,-.009,-.002,.041,.075,.043)
-  ball(head,hair,s*.104,.047,-.002,.026,.113,.107)
-  if(lady)ball(head,trim,s*.118,-.046,.005,.021,.038,.022)
-  const eye=group(head,s*.047,.004,.109);eye.rotation.y=s*.39
-  ball(eye,'ede0ca',0,0,0,.046,.018,.013)
-  ball(eye,'291b16',0,0,.005,.017,.018,.01)
-  ball(eye,'fff5d4',-.003,.004,.011,.004,.004,.003)
-  ball(eye,hair,0,.027,-.001,.065,.012,.018,-s*.09)
-  const a=group(torso,s*(lady?.199:.217),.393,0),e=group(a,0,-.298,0)
-  a.name=s<0?'ArmL':'ArmR';a.rotation.z=s*.085
-  ball(a,shirt,0,-.04,0,.161,.202,.179)
-  tube(a,shirt,0,-.133,0,.15,.127,.165)
-  tube(a,pants,0,-.191,0,.154,.027,.166)
-  ball(a,skin,0,-.235,0,.112,.206,.12)
-  e.rotation.x=-.18
-  form(e,skin,[[-.247,.034],[-.141,.045],[-.061,.06],[.009,.052],[.047,.035]])
-  tube(e,n<4?pants:trim,0,-.212,0,.081,.034,.081)
-  ball(e,skin,0,-.292,0,.078,.153,.096)
-  ball(e,skin,-s*.034,-.278,.038,.037,.083,.039)
-  const l=group(g,s*.104,.863,0),k=group(l,0,-.41,0)
-  l.name=s<0?'LegL':'LegR';k.name=s<0?'KneeL':'KneeR'
-  form(l,pants,[[-.435,.078],[-.328,.085],[-.122,.107],[.06,.108],[.1,.076]])
-  ball(k,pants,0,0,0,.156,.159,.16)
-  form(k,pants,[[-.364,.063],[-.31,.068],[-.158,.081],[.015,.076]])
-  ball(k,'36251d',0,-.383,.038,.157,.136,.291)
-  ball(k,'211e19',0,-.427,.039,.161,.048,.303)
- }
- g.scale.setScalar([1,.965,1.04,.988,.95,1.01,1.04,.985,.98,1.015][n])
- function bake(node){
-  const parts=node.children.filter(o=>o.isMesh)
-  for(const child of node.children)if(!child.isMesh)bake(child)
-  if(!parts.length)return
-  const pos=[],norm=[],rgb=[],ix=[],v=new T.Vector3()
-  for(const part of parts){
-   part.updateMatrix()
-   const m=new T.Matrix3().getNormalMatrix(part.matrix),geo=part.geometry,base=pos.length/3,col=part.material.color
-   for(let j=0;j<geo.attributes.position.count;j++){
-    v.fromBufferAttribute(geo.attributes.position,j).applyMatrix4(part.matrix);pos.push(v.x,v.y,v.z)
-    v.fromBufferAttribute(geo.attributes.normal,j).applyNormalMatrix(m);norm.push(v.x,v.y,v.z)
-    rgb.push(col.r,col.g,col.b)
-   }
-   for(const index of geo.index.array)ix.push(base+index)
-   part.removeFromParent()
+  return g
+}
+const meals=new Map()
+function meal(k){
+  if(!meals.has(k)){
+    const {root}=kits.KeralaFoodFactory.createFoodItem(info(k).id)
+    optimise(root)
+    root.traverse(o=>{if(o.isMesh)o.receiveShadow=true})
+    meals.set(k,root)
   }
-  const geom=new T.BufferGeometry()
-  for(const [key,data] of [['position',pos],['normal',norm],['color',rgb]])geom.setAttribute(key,new T.Float32BufferAttribute(data,3))
-  geom.setIndex(ix);node.add(new T.Mesh(geom,clothMat))
- }
- bake(g)
- return g
+  return meals.get(k).clone()
+}
+function displayFood(holder,k){
+  holder.visible=!!k
+  if(!k||holder.name===k)return
+  if(!holder.pool)holder.pool=new Map()
+  if(!holder.pool.has(k))holder.pool.set(k,meal(k))
+  holder.clear();holder.name=k;holder.add(holder.pool.get(k))
 }
 const city=group(scene)
 const block=(...v)=>prop(city,'box',...v)
@@ -851,9 +846,12 @@ const hotelRoot=group(scene,0,0,hotelZ)
 const hotel=buildHotel(T,hotelRoot,compact,mainTables,familyTables)
 hotelWalls.push(...hotel.colliders)
 model('buildings/store',0,8,Math.PI)
-citizen(9,0,8).rotation.y=Math.PI
+const vendor=character(9);vendor.position.set(0,0,8);vendor.rotation.y=Math.PI;scene.add(vendor)
 Object.keys(catalog).filter(k=>k.startsWith('goods/')).forEach((k,i)=>model(k,-1.1+.42*i,6.88,0,1.09))
-const van=model('vehicles/van',10,-1)
+const truck=kits.KeralaTruckFactory.create4SeaterTruck()
+const van=truck.root,usedSeats=[false,false,false,false],doorUntil=[0,0,0,0]
+truck.setHeadlights(false);optimise(van);van.position.set(10,0,-1);scene.add(van)
+let lastFrame=0,truckSpeed=0
 const interior=group(scene)
 const box=(...v)=>prop(interior,'box',...v),tube=(...v)=>prop(interior,'tube',...v)
 function sign(x,y,z,w,h,title,sub,reverse=false){
@@ -883,7 +881,7 @@ for(const [w,d,z] of [[12,6,8]]){
  }
 }
 sign(-7.58,2.59,-11.84,1.63,.43,'KITCHEN','STAFF ENTRANCE')
-sign(-4.05,2.62,-11.83,2.59,.59,'SERVICE','APPAM   /   DOSA   /   CHAI')
+sign(-4.05,2.62,-11.83,2.59,.59,'SERVICE','MALABAR   /   12 DISHES')
 sign(-7.124,.62,-6.54,1.32,.36,'BILLING','CASH COUNTER').rotation.y=Math.PI/2
 sign(-6.62,2.38,-16.722,2.06,.45,'COOK','APPAM   /   DOSA   /   CHAI')
 sign(0,2.65,-14.03,1.40,.35,'WASH','HAND WASH')
@@ -927,38 +925,31 @@ const steam=Array.from({length:15},(_,i)=>{
  const o=new T.Mesh(new T.SphereGeometry(1,7,5),new T.MeshBasicMaterial({color:0xfff9e4,transparent:true,opacity:.12,depthWrite:false}))
  scene.add(o);return o
 })
-shade(0,0,3.2,5.3,van)
-for(const side of [-1,1]){
- prop(van,'box','ad2317',side*.68,.86,-1.88,.225,.39,.06)
- prop(van,'box','355663',side*.427,1.735,-1.86,.74,.61,.04)
- prop(van,'box','382a29',side*.98,1.59,1.39,.21,.27,.15)
- prop(van,'box','382a29',side*.934,1.215,.71,.03,.06,.23)
-}
-prop(van,'box','382a29',0,.51,-1.91,1.96,.18,.16)
-prop(van,'box','e6bc53',0,.85,-1.9,.58,.17,.04)
-prop(van,'box','382a29',0,1.58,-1.87,.038,1.23,.04)
+shade(0,0,3.6,6.1,van)
 const skyDome=new T.Mesh(new T.SphereGeometry(94,32,16),new T.ShaderMaterial({
  side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:'varying vec3 ray;void main(){vec3 p=normalize(ray);float s=max(dot(p,normalize(vec3(-.55,.76,.38))),0.);vec3 c=mix(vec3(.99,.89,.71),vec3(.26,.58,.79),pow(max(p.y,0.),.54));gl_FragColor=vec4(c+vec3(1.,.75,.49)*pow(s,32.)*.47,1.);}'
 }))
 scene.add(skyDome)
-const food=['appam','chai','dosa']
 const tables=seats.map(([x,z],i)=>{
   const ac=i>=8
-  const dishes=food.map(k=>model('food/'+k,x-(ac?.24:.21),z+.21,0,ac?.79:.774))
-  dishes.forEach(o=>o.scale.setScalar(.49))
-  return {tag:label(scene,'',x,1.74,z,'#183a33',.235),dishes}
+  const plate=group(scene,x-.275,ac?.791:.775,z+.19)
+  plate.rotation.y=Math.PI;plate.scale.setScalar(.96)
+  return {tag:label(scene,'',x,1.74,z,'#183a33',.235),plate}
 })
-const people=names.map((n,i)=>citizen(i+4))
-const colors=['#186d69','#92452f','#594c91','#286198']
-const team=colors.map((c,i)=>{
-  const g=group(scene),body=citizen(i,0,0,g)
-  const tag=label(g,'',0,2.11,0,c,.265)
-  const ring=new T.Mesh(new T.RingGeometry(.47,.55,32),new T.MeshBasicMaterial({color:0xffcf4b,side:T.DoubleSide}))
-  ring.rotation.x=-Math.PI/2;ring.position.y=.034;g.add(ring)
-  return {g,body,tag,ring}
+const people=names.map((n,i)=>{const g=character(i+4);scene.add(g);return g})
+const team=['#186d69','#92452f','#594c91','#286198'].map((c,i)=>{
+  const g=group(scene),body=character(i);g.add(body)
+  return {g,body,tag:label(g,'',0,2.11,0,c,.265)}
 })
+const carried=group(cam)
+const tray=group(cam)
+prop(tray,'tube','b4c9c5',0,-.011,0,.484,.02,.484)
+prop(tray,'tube','382a29',0,-.024,0,.377,.012,.377)
+const palm=prop(tray,'ball','a76541',-.09,-.061,.11,.135,.087,.21)
+const wrist=prop(tray,'tube','184f47',-.123,-.118,.19,.106,.235,.104)
+wrist.rotation.x=-1.01
 const spill=prop(scene,'ball','985532',stations.floor[0],.025,stations.floor[1],1.35,.035,.89)
 const mop=label(scene,'Mop',stations.floor[0],.68,stations.floor[1])
 
@@ -989,64 +980,82 @@ for(let i=0;i<5;i++)prop(tools[2],'box','815f41',-.038,.098+.018*i,-.052,.093,.0
 let chase=0,wasDriving=false
 function meshMat(k){if(!mats.has(k))mats.set(k,finish(k));return mats.get(k)}
 
-function joint(g,name){
-  let part=g.getObjectByName(name)
-  if(!part)g.traverse(o=>{if(o.name.startsWith(name))part=o})
-  return part
-}
-function pose(g,walk,sit,time){
-  for(let side of ['L','R']){
-    const leg=joint(g,'Leg'+side),arm=joint(g,'Arm'+side)
-    const phase=walk?Math.sin(time*10)*.53*(side==='L'?1:-1):0
-    if(leg)leg.rotation.x=sit?-1.42:phase
-    const knee=joint(g,'Knee'+side)
-    if(knee)knee.rotation.x=sit?1.42:0
-    if(arm)arm.rotation.x=sit?-.65:-phase
-  }
-}
 renderer.shadowMap.autoUpdate=false
 let last=0,lastShadow=0,first=true
 function draw(s,id,ms,yaw,pitch,zoom,action){
   const p=s.players[id];if(!p)return
   const t=ms/1000,f=first?1:1-Math.exp(-18*Math.min(.15,t-last));last=t
+  const dt=Math.min(.125,Math.max(0,ms/1000-lastFrame));lastFrame=t
+  const prevSpeed=truckSpeed;truckSpeed=s.van.speed||0
+  van.position.lerp(new T.Vector3(s.van.x,0,s.van.z),f);van.rotation.y=s.van.a
+  for(const wheel of truck.wheels)wheel.rotation.x+=truckSpeed*dt/.39
+  for(const turn of truck.frontSteerPivots)turn.rotation.y+=((s.van.steer||0)-turn.rotation.y)*f
+  truck.setBraking(s.van.braking||Math.abs(prevSpeed)>Math.abs(truckSpeed)+.15)
+  const riding=occupants(s)
+  for(let j=0;j<4;j++){
+    const occupied=riding.some(u=>u.seat===j)
+    if(usedSeats[j]!==occupied)doorUntil[j]=t+.65
+    usedSeats[j]=occupied
+    const door=truck.doors[j]
+    door.target=doorUntil[j]>t&&Math.abs(truckSpeed)<.45?door.openAngle:0
+  }
+  truck.updateVisuals(dt)
+  vendor.animate(Math.hypot(p.x,p.z-8)<3.3?'wave':'idle',dt)
   for(const v of team)v.g.visible=false
   for(const [key,u] of Object.entries(s.players)){
-    const {g,body,tag,ring}=team[u.slot]
-    g.visible=s.van.driver!==key&&key!==id
-    if(g.position.distanceTo(new T.Vector3(u.x,0,u.z))>4)g.position.set(u.x,0,u.z)
-    g.position.lerp(new T.Vector3(u.x,0,u.z),f)
-    body.rotation.y=u.a;ring.visible=false
-    tag.write((key===id?'You':'P'+(u.slot+1))+' · '+u.role)
-    pose(body,u.walk,false,t)
-  }
-  van.position.lerp(new T.Vector3(s.van.x,0,s.van.z),f);van.rotation.y=s.van.a
-  if(s.players[s.van.driver]?.walk)for(const n of ['FL','FR','BL','BR']){
-    const w=joint(van,'Wheel'+n);if(w)w.rotation.x+=(s.van.speed||0)*.036
+    const {g,body,tag}=team[u.slot],aboard=u.seat!=null
+    g.visible=aboard||key!==id
+    tag.visible=!aboard
+    if(aboard){
+      const anchor=truck.seatAnchors[u.seat]
+      if(g.parent!==anchor)anchor.add(g)
+      g.scale.setScalar(.88)
+      g.position.set(0,-.40,.01)
+      body.rotation.y=0;body.animate('sit',dt)
+    }else{
+      if(g.parent!==scene){scene.add(g);g.scale.setScalar(1);g.position.set(u.x,0,u.z)}
+      if(first||Math.hypot(g.position.x-u.x,g.position.z-u.z)>4)g.position.set(u.x,0,u.z)
+      g.position.lerp(new T.Vector3(u.x,0,u.z),f)
+      body.rotation.y=u.a
+      tag.write('P'+(u.slot+1)+' · '+u.role)
+      if(g.visible)body.animate(u.walk?'walk':u.cookingUntil>s.time?'cook':'idle',dt)
+    }
   }
   spill.visible=mop.visible=!!s.dirt
   people.forEach(o=>o.visible=false)
   s.tables.forEach((v,i)=>{
-    const [x,z]=seats[i],{tag,dishes}=tables[i]
+    const {tag,plate}=tables[i]
     tag.visible=v.phase!=='free'
-    tag.write('T'+(i+1)+' '+(v.phase==='order'?v.dish:v.phase==='cooking'?Math.ceil(v.until-s.time)+'s':v.phase))
-    dishes.forEach((o,k)=>o.visible=food[k]===v.dish&&['eating','bill','dirty','leaving'].includes(v.phase))
+    tag.write('T'+(i+1)+' '+(v.phase==='order'?dishName(v.dish):v.phase==='cooking'?Math.ceil(v.until-s.time)+'s':v.phase))
+    displayFood(plate,['eating','bill','dirty','leaving'].includes(v.phase)?v.dish:null)
     if(v.who==null)return
     const g=people[v.who],out=v.phase==='leaving',walk=out||v.phase==='arriving'
     const duration=guestPaths[i].duration
     const r=walk?Math.min(1,Math.max(0,out?(v.until-s.time)/duration:1-(v.until-s.time)/duration)):1
     const [gx,gz,a]=guestPose(i,r)
-    g.visible=true;g.position.set(gx,walk?0:-.39,gz)
+    g.visible=true;g.position.set(gx,0,gz)
     g.rotation.y=walk?a+(out?Math.PI:0):Math.PI
-    pose(g,walk,!walk,t)
+    g.animate(walk?'walk':'sit',dt)
   })
-  const driving=s.van.driver===id,base=team[p.slot].g.position
+  const driving=p.seat!=null,base=team[p.slot].g.position
+  const focus=near(s,p)
+  const local=focus?.startsWith('T')?s.tables[+focus.slice(1)]:null
+  const ready=local?.phase==='ready'?local:s.tables.find(v=>v.phase==='ready')
+  const serving=!driving&&ready&&inRoom(p.x,p.z)!=='street'&&p.role!=='Cleaner'
+  displayFood(carried,serving?ready.dish:null)
+  const trayScale=Math.min(.88,cam.aspect*.92)
+  carried.position.set(-.21*Math.min(1,cam.aspect),-.19,-.56)
+  carried.rotation.x=.20;carried.scale.setScalar(trayScale)
+  tray.visible=!!serving
+  tray.position.copy(carried.position);tray.rotation.copy(carried.rotation);tray.scale.copy(carried.scale)
+  palm.material=meshMat(looks[p.slot].skin.slice(1));wrist.material=meshMat(looks[p.slot].topColor.slice(1))
   grip.visible=!driving
   if(driving){
     if(!wasDriving)chase=s.van.a
     chase+=Math.atan2(Math.sin(s.van.a-chase),Math.cos(s.van.a-chase))*f*.61
     const behind=chase+yaw,len=zoom*(cam.aspect<.85?1.25:1)
     let d=len
-    for(let j=1.8;j<len;j+=.2){
+    for(let j=2.5;j<len;j+=.2){
       const x=van.position.x-j*Math.sin(behind),z=van.position.z-j*Math.cos(behind)
       if((Math.abs(x)<9.55&&z<-1.5&&z>-18.5)||(Math.abs(x)<6.4&&z>4.5&&z<11.4)||houses.some(([a,b])=>Math.abs(x-a)<3.8&&Math.abs(z-b)<3.4)){d=j-.2;break}
     }
@@ -1062,8 +1071,8 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
     grip.position.set(.32*Math.min(1,cam.aspect)+.009*step-.076*reach,-.293+.008*step+.086*reach,-.46-.08*reach)
     grip.rotation.set(-.22-reach*.77,.1,-.16+.04*step)
     tools.forEach((g,i)=>g.visible=roles[i]===p.role)
-    for(const o of fingerParts)o.material=meshMat(styles[p.slot][0])
-    cuff.material=meshMat(styles[p.slot][2])
+    for(const o of fingerParts)o.material=meshMat(looks[p.slot].skin.slice(1))
+    cuff.material=meshMat(looks[p.slot].topColor.slice(1))
   }
   wasDriving=driving
   hotel.update(t,f,[...Object.values(s.players),...people.filter(g=>g.visible).map(g=>g.position)])
@@ -1079,6 +1088,51 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
   renderer.render(scene,cam)
 }
 
+// A reusable inspector for the same models used on shift. No extra animation loop.
+let studio
+draw.inspect=(node,tab,index,angle,tilt,dt)=>{
+  if(!studio){
+    const renderer=new T.WebGLRenderer({antialias:true,alpha:true})
+    renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
+    renderer.toneMapping=T.ACESFilmicToneMapping
+    const view=new T.Scene(),camera=new T.PerspectiveCamera(33,1,.005,50)
+    const key=new T.DirectionalLight(0xffedce,3.3),edge=new T.DirectionalLight(0xbbefff,2.3)
+    key.position.set(3,5,3);edge.position.set(-2,2,-3)
+    view.add(new T.HemisphereLight(0xffffff,0xb1997f,1.86),key,edge)
+    studio={renderer,view,camera,items:new Map()}
+  }
+  const {renderer,view,camera,items}=studio
+  const id=tab+index
+  if(!items.has(id)){
+    let obj
+    if(tab==='food')obj=meal(foodKeys[index])
+    else if(tab==='crew')obj=character(index)
+    else {
+      const demo=kits.KeralaTruckFactory.create4SeaterTruck()
+      demo.setHeadlights(false);obj=demo.root;optimise(obj)
+    }
+    items.set(id,obj)
+  }
+  const obj=items.get(id)
+  if(studio.active!==obj){
+    if(studio.active)view.remove(studio.active)
+    studio.active=obj;view.add(obj)
+  }
+  if(node.firstChild!==renderer.domElement)node.replaceChildren(renderer.domElement)
+  const w=node.clientWidth,h=node.clientHeight
+  if(w<1||h<1)return
+  if(studio.w!==w||studio.h!==h){
+    studio.w=w;studio.h=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
+  }
+  const isCrew=tab==='crew',isTruck=tab==='truck'
+  if(isCrew)obj.animate(['cook','wave','idle','carry','idle','walk','idle','wave','idle','wave'][index],dt)
+  const radius=isTruck?3.03:isCrew?1.035:([.205,.207,.124,.216,.19,.27,.19,.109,.175,.179,.142,.135][index])
+  const y=isTruck?1.04:isCrew?.9:[.032,.03,.069,.048,.04,.026,.036,.045,.036,.035,.096,.09][index]
+  const d=radius/Math.sin(Math.atan(Math.tan(Math.PI*33/360)*Math.min(camera.aspect,1)))
+  camera.position.set(d*Math.sin(angle)*Math.cos(tilt),y+d*Math.sin(tilt),d*Math.cos(angle)*Math.cos(tilt))
+  camera.lookAt(0,y,0)
+  renderer.render(view,camera)
+}
 return draw})()
 ;(()=>{
 
@@ -1095,18 +1149,63 @@ if(isHost){
   url.search='';url.searchParams.set('room',code)
 }
 const socket=roomSocket(code,isHost)
-let s,p,yaw=-1.02,pitch=-.105,zoom=5.7,action=-1000,driving=false,joy=[0,0],timer,mode='',keys=new Set(),lastMode=''
+let s,p,yaw=-1.18,pitch=-.105,zoom=5.7,action=-1000,driving=false,joy=[0,0],timer,mode='',keys=new Set(),lastMode=''
 const modal=$('dialog'),buttons=[...document.querySelectorAll('nav button')]
 function note(str){$('#toast').textContent=str;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3000)}
 const send=data=>{if(socket.connected)socket.emit('act',data)}
+const cast=['Hari · Porotta master','Anju · Service','Arun · Cashier','Manu · Waiter','Anu · Guest','Binu · Guest','Dev · Guest','Leela · Guest','Ram · Guest','Ravi · Grocer']
+let tab='food',idx=0,angle=0,tilt=.65,dirty=true,shownAt=0
+function studioPage(next,index){
+  tab=next
+  const all=tab==='crew'?cast:tab==='truck'?['Malabar supply truck']:foodKeys.map(k=>info(k).name)
+  idx=(index+all.length)%all.length
+  const food=tab==='food',crew=tab==='crew',key=foodKeys[idx]
+  tilt=crew?.09:food?(idx===2||idx>=10?.34:.78):.27
+  angle=crew?-.4:food?-.18:.87
+  $('h2').textContent='Malabar Hotel'
+  $('article').innerHTML=`<section class="switches">
+    <button data-tab="food">Menu</button><button data-tab="crew">People</button>
+    <button data-tab="truck">Truck</button><button data-tab="tour">3D Tour ↗</button>
+    </section>
+    <section id="stage" aria-label="Drag to rotate the model"></section>
+    <section class="pager">
+    <button id="prev" aria-label="Previous" ${all.length===1?'hidden':''}>‹</button>
+    <select aria-label="Choose model" id="choose">${all.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')}</select>
+    <button id="nextModel" aria-label="Next" ${all.length===1?'hidden':''}>›</button></section>
+    <section class="meta">${food?'<strong>'+info(key).ml+' · '+info(key).price+'</strong><br>'+menu[key].slice(1).join(' · '):crew?(idx<4?'Player '+(idx+1)+' of 4 · Roles can be changed on shift':idx===9?'Find Ravi across the street.':'Dines in the main hall or A/C room.'):'Four seats · Approach the parked truck and interact to board.'}</section>
+    <section class="caption">Drag to rotate · Your shift continues</section>`
+  $('[data-tab="'+tab+'"]').classList.add('selected')
+  for(const el of document.querySelectorAll('[data-tab]'))el.onclick=()=>el.dataset.tab==='tour'?show('tour'):studioPage(el.dataset.tab,0)
+  $('#choose').value=idx
+  $('#choose').onchange=e=>studioPage(tab,Number(e.target.value))
+  $('#prev').onclick=()=>studioPage(tab,idx-1)
+  $('#nextModel').onclick=()=>studioPage(tab,idx+1)
+  const stage=$('#stage')
+  let pointer
+  stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);pointer=[e.clientX,e.clientY]}
+  stage.onpointermove=e=>{
+    if(!pointer)return
+    angle-=(e.clientX-pointer[0])*.013
+    tilt=Math.min(1.45,Math.max(-.22,tilt+(e.clientY-pointer[1])*.009))
+    pointer=[e.clientX,e.clientY];dirty=true
+  }
+  stage.onlostpointercapture=()=>pointer=null
+  dirty=true
+}
+window.addEventListener('resize',()=>{dirty=true})
 function show(type){
   mode=type;lastMode=''
+  modal.classList.toggle('studio',type==='studio')
   modal.classList.toggle('tour',type==='tour')
   keys.clear();resetPad()
   if(!modal.open)modal.showModal()
   contents()
 }
 function contents(){
+  if(modal.open&&mode==='studio'){
+    if(lastMode!=='studio'){lastMode='studio';studioPage('food',0)}
+    return
+  }
   // State updates must leave the viewer and its camera intact during a tour.
   if(modal.open&&mode==='tour'){
     if(lastMode==='tour')return
@@ -1133,10 +1232,10 @@ function contents(){
       h+=row('Kitchen level '+s.level,s.level<4?'<button id="upgrade">Upgrade ₹200</button>':'Maximum')
       if(done(s))h+='<button id="next">Close day · collect ₹100</button>'
     }
-    if(mode==='ledger'){h+='<h3>On shift</h3>'+Object.entries(s.players).map(([id,u])=>row(['Hari','Anju','Arun','Maya'][u.slot]+(id===socket.id?' · You':''),roles.includes(u.role)?u.role:'')).join('')}
+    if(mode==='ledger'){h+='<h3>On shift</h3>'+Object.entries(s.players).map(([id,u])=>row(['Hari','Anju','Arun','Manu'][u.slot]+(id===socket.id?' · You':''),roles.includes(u.role)?u.role:'')).join('')}
     h+='<h3>Pantry</h3>'+Object.entries(prices).map(([k,c])=>row(k+' × '+s.stock[k],mode==='shop'?(s.stock[k]?'<button data-sell="'+k+'">Return</button> ':'')+'<button data-buy="'+k+'">Buy ₹'+c+'</button>':'₹'+c+' each')).join('')
-    h+='<h3>Menu</h3>'+Object.entries(menu).map(([k,[c,...need]])=>row(k+' ₹'+c,need.join(' + '))).join('')
-    h+='<p>Enter the kitchen through the door beside the serving window. Serve tables 1–8 in the hall and 9–12 in the A/C room. Collect at the front counter and mop by the sinks. Doors open automatically. Supplies arrive automatically when empty for ₹1 extra per item. Visit Ravi’s only for advance purchases.</p>'
+    h+='<h3>Menu</h3>'+Object.entries(menu).map(([k,[c,...need]])=>row(dishName(k)+' ₹'+c,need.join(' + '))).join('')
+    h+='<p>Use 3D Menu to explore all 12 dishes. The truck is parked to the right as you look at the hotel from the street. The first player to board drives. Enter the kitchen through the door beside the serving window. Serve tables 1–8 in the hall and 9–12 in the A/C room. Collect at the front counter and mop by the sinks. Doors open automatically. Supplies arrive automatically when empty for ₹1 extra per item. Visit Ravi’s only for advance purchases.</p>'
   }
   if(h===lastMode)return
   lastMode=mode==='invite'?'invite':h
@@ -1155,9 +1254,9 @@ $('article').onclick=async e=>{
   }
 }
 $('#close').onclick=()=>modal.close()
-$('#tour').onclick=()=>show('tour')
+$('#tour').onclick=()=>show('studio')
 modal.addEventListener('close',()=>{
-  if(mode==='tour'&&!modal.open){
+  if((mode==='tour'||mode==='studio')&&!modal.open){
     $('article').replaceChildren()
     modal.classList.remove('tour')
   }
@@ -1179,17 +1278,17 @@ socket.on('disconnect',reason=>{if(reason!=='io server disconnect')$('#tasks').t
 socket.on('connect_error',()=>$('#tasks').textContent='Connection failed. Check the host.')
 socket.on('state',state=>{
   s=state;p=s.players[socket.id];if(!p)return
-  const wheel=s.van.driver===socket.id
+  const wheel=p.seat!=null
   if(wheel!==driving){driving=wheel;pitch=wheel?-.31:-.12;yaw=wheel?0:s.van.a+Math.PI;keys.clear();resetPad()}
   document.body.classList.toggle('driving',driving)
-  $('#guide').textContent=driving?'TPP   /   W S drive · A D steer · E exit':'FPP   /   WASD move · Drag to look · E interact'
+  $('#guide').textContent=driving?(p.seat?'Passenger · Drag to look · E exit':'TPP   /   W S drive · A D steer · E exit'):'FPP   /   WASD move · Drag to look · E interact'
   $('#day').textContent='DAY '+s.day+' · '+Object.keys(s.players).length+'/4'
   $('#ledger').textContent='₹'+s.cash+'  ›'
   $('#tasks').innerHTML=done(s)?'Day complete!<br>Tap ₹ to close':goals(s).map(([n,k,label])=>(n>=k?'✓ ':'')+label+' '+n+'/'+k).join('<br>')
   buttons.forEach((b,i)=>b.classList.toggle('on',p.role===roles[i]))
   $('#use').textContent=(matchMedia('(pointer:coarse)').matches?'':'E · ')+hint(s,p)
   const i=s.tables.findIndex(t=>t.phase==='ready'),b=s.tables.findIndex(t=>t.phase==='bill'),d=s.tables.findIndex(t=>t.phase==='dirty'),k=s.tables.findIndex(t=>t.phase==='order')
-  $('#tips').textContent=driving?Math.round(Math.abs(s.van.speed||0)*3.6)+' km/h  ·  TPP':done(s)?'Day complete · Tap ₹':i>=0?'Serve '+s.tables[i].dish+' · Table '+(i+1):b>=0?'Cashier · Collect at till':k>=0?'Kitchen · Cook '+s.tables[k].dish:d>=0?'Clean table '+(d+1):s.dirt?'Mop by hand wash':'Welcome to Malabar Hotel'
+  $('#tips').textContent=driving?Math.round(Math.abs(s.van.speed||0)*3.6)+' km/h · '+(p.seat?'Passenger':'Driver')+' · '+occupants(s).length+'/4':done(s)?'Day complete · Tap ₹':i>=0?'Serve '+dishName(s.tables[i].dish)+' · Table '+(i+1):b>=0?'Cashier · Collect at till':k>=0?'Kitchen · Cook '+dishName(s.tables[k].dish):d>=0?'Clean table '+(d+1):s.dirt?'Mop by hand wash':'Welcome to Malabar Hotel'
   const dest=i>=0?seats[i]:b>=0?stations.till:k>=0?stations.stove:d>=0?seats[d]:s.dirt?stations.floor:null
   if(dest&&!driving&&!done(s)){
     const r=dist(p,dest), goal=waypoint(p,dest), delta=Math.atan2(goal[0]-p.x,p.z-goal[1])+yaw
@@ -1211,6 +1310,7 @@ window.addEventListener('keydown',e=>{
   if(['Digit1','Digit2','Digit3'].includes(e.code))buttons[Number(e.code.at(-1))-1].click()
   if(e.code==='KeyB')show('ledger')
   if(e.code==='KeyT')show('tour')
+  if(e.code==='KeyM')show('studio')
 })
 window.addEventListener('keyup',e=>keys.delete(e.code))
 window.addEventListener('blur',()=>{keys.clear();resetPad()})
@@ -1242,10 +1342,17 @@ setInterval(()=>{
  const x=joy[0]+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
  const z=joy[1]+held('KeyS','ArrowDown')-held('KeyW','ArrowUp')
  const c=Math.cos(yaw),q=Math.sin(yaw)
- if(driving&&!drag&&(x||z))yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))*.83
- socket.volatile.emit('move',modal.open?[0,0]:driving?[x,z]:[x*c+z*q,z*c-x*q,yaw+Math.PI])
+ if(driving&&!p.seat&&!drag&&(x||z))yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))*.83
+ socket.volatile.emit('move',modal.open||p.seat>0?[0,0]:driving?[x,z]:[x*c+z*q,z*c-x*q,yaw+Math.PI])
 },50)
-function frame(ms){if(s&&p&&!(modal.open&&mode==='tour'))draw(s,socket.id,ms,yaw,pitch,zoom,action);requestAnimationFrame(frame)}
+function frame(ms){
+  requestAnimationFrame(frame)
+  if(modal.open&&mode==='studio'){
+    if(dirty||tab==='crew'&&ms-shownAt>33){
+      dirty=false;draw.inspect($('#stage'),tab,idx,angle,tilt,Math.min(.12,(ms-shownAt)/1000));shownAt=ms
+    }
+  }else if(s&&p&&!(modal.open&&mode==='tour'))draw(s,socket.id,ms,yaw,pitch,zoom,action)
+}
 requestAnimationFrame(frame)
 
 })()
