@@ -278,18 +278,22 @@ export function buildHotel(THREE,scene,compact,mainTables,familyTables){
           ctx.beginPath(); ctx.moveTo(70, 154); ctx.lineTo(w - 70, 154); ctx.stroke();
 
           const items = [
-            ['അപ്പം  /  Appam', '₹ 65'],
-            ['ദോശ  /  Dosa', '₹ 60'],
-            ['ചിക്കൻ ബിരിയാണി  /  Chicken Biryani', '₹ 180'],
-            ['ഊണ് (സദ്യ)  /  Kerala Meals / Sadya', '₹ 110'],
-            ['ചായ  /  Chai', '₹ 35'],
-            ['കാപ്പി  /  Filter Coffee', '₹ 15'],
-            ['പഴം പൊരി • വട  /  Tea-Time Snacks', '₹ 15'],
+            ['അപ്പം  /  Appam & stew', '₹ 110'],
+            ['ദോശ  /  Masala dosa', '₹ 85'],
+            ['ചായ  /  Chaya', '₹ 12'],
+            ['ബിരിയാണി  /  Chicken biryani', '₹ 180'],
+            ['പൊറോട്ട  /  Porotta & beef fry', '₹ 190'],
+            ['സദ്യ  /  Sadya', '₹ 150'],
+            ['പുട്ട്  /  Puttu & kadala curry', '₹ 90'],
+            ['കാപ്പി  /  Filter coffee', '₹ 18'],
+            ['പഴം പൊരി  /  Pazham pori', '₹ 30'],
+            ['വട  /  Vada & samosa', '₹ 30'],
+            ['ഷാർജ ഷേക്ക്  /  Sharjah shake', '₹ 75'],
+            ['നാരങ്ങ  /  Fresh lime', '₹ 30']
           ];
-
           ctx.textAlign = 'left';
           items.forEach(([name, price], idx) => {
-            const y = 212 + idx * 56;
+            const y = 199 + idx * 35;
             ctx.fillStyle = '#f8fafc';
             ctx.font = '600 30px sans-serif';
             ctx.fillText(name, 78, y);
@@ -1019,7 +1023,7 @@ export function buildHotel(THREE,scene,compact,mainTables,familyTables){
         tissueInst.setMatrixAt(ti, d.matrix);
 
         // 4 Steel tumblers
-        const tOffsets = [[-0.36, -0.22], [0.36, -0.22], [-0.36, 0.22], [0.36, 0.22]];
+        const tOffsets = [[-0.36, -0.22], [0.36, -0.22], [-0.535, 0.28], [0.36, 0.22]];
         tOffsets.forEach(([ox, oz]) => {
           d.position.set(tx + ox, 0.82, tz + oz);
           d.updateMatrix();
@@ -1174,7 +1178,7 @@ export function buildHotel(THREE,scene,compact,mainTables,familyTables){
         jugInst.setMatrixAt(idx, d.matrix);
 
         // 4 tumblers
-        for (const [ox, oz] of [[-0.4, -0.24], [0.4, -0.24], [-0.4, 0.24], [0.4, 0.24]]) {
+        for (const [ox, oz] of [[-0.4, -0.24], [0.4, -0.24], [-0.555, 0.28], [0.4, 0.24]]) {
           d.position.set(tx + ox, 0.83, tz + oz);
           d.updateMatrix();
           tumbInst.setMatrixAt(ti++, d.matrix);
