@@ -160,12 +160,43 @@ dialog.service article{font-weight:500}
  #guide{display:none}
 }
 .driving #tasks{display:none}
+#settings{display:grid;place-items:center;padding:9px;min-width:40px;min-height:40px}
+#settings svg{pointer-events:none}
+body[data-stick="on"] #pad{display:block}
+body[data-stick="off"] #pad,body.noDot #reticle,body.noHints #tips,body.noHints #guide{display:none}
+dialog.preferences{background:#102d2a;width:min(630px,95vw);max-height:94dvh;border:1px solid #b5e6c344;color:#fff6df;padding:20px;overscroll-behavior:contain;color-scheme:dark}
+.preferences::backdrop{background:#051a18a6}
+.preferences h2{margin-bottom:12px}
+.prefGrid{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+.prefGrid h3{font-size:11px;text-transform:uppercase;color:#ffd183;letter-spacing:1.6px;margin:12px 0 4px}
+.prefGrid label,.preferences footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.prefGrid label{min-height:43px;border-bottom:1px solid #dcffea18;font-size:14px;cursor:pointer}
+.prefGrid .slide{display:grid;grid-template-columns:1fr auto;gap:0;padding:7px 0 1px}
+.prefGrid output{color:#ffe0a3;font-variant-numeric:tabular-nums}
+.prefGrid select{font:inherit;background:#203f39;color:inherit;border:1px solid #ffffff33;border-radius:8px;padding:6px;max-width:56%}
+.prefGrid input{padding:0;margin:0;cursor:pointer;accent-color:#ffd078}
+.prefGrid input[type=range]{grid-column:1/-1;height:31px;width:100%}
+.prefGrid input[type=checkbox]{appearance:none;width:40px;height:23px;border-radius:15px;background:#49615c;border:1px solid #ffffff44}
+.prefGrid input[type=checkbox]:before{content:'';display:block;background:white;border-radius:100%;width:17px;height:17px;margin:2px}
+.prefGrid input:checked{background:#ffd078}
+.prefGrid input:checked:before{transform:translateX(17px);background:#13352f}
+#prefNote{color:#bcd8cd;font-size:12px}
+#prefDone{background:#ffd078;color:#15362e;min-width:96px}
+@media(max-width:580px){.prefGrid{grid-template-columns:1fr}dialog.preferences{padding:14px 17px}.preferences h2{margin-bottom:6px}}
+@media(max-width:455px){#tour span{display:none}header{padding:4px;gap:3px}header button{padding:10px 7px}header small{letter-spacing:0;font-size:9px}}
+@media(max-width:376px){header b{font-size:15px}header small{font-size:8px}header button{padding:10px 5px;font-size:12px}#settings{padding:6px;min-width:34px}}
+@media(max-width:935px){#guide{display:none}}
+@media(max-height:490px) and (max-width:760px){#tips{top:68px}}
+@media(max-width:580px) and (max-height:820px){
+ .prefGrid label{min-height:38px}.prefGrid h3{margin:8px 0 2px}
+ .prefGrid input[type=range]{height:28px}#prefNote{margin:9px 0}
+}
 </style>
 
 </head>
 <body>
 <header><div><small>KOCHI &nbsp; / &nbsp; <span id="day">DAY 1</span></small><b>Hotel Squad</b></div>
-<button id="ledger">₹300</button><button id="tour" aria-label="3D Menu" aria-haspopup="dialog" title="Dishes, people & truck (M)">3D<span> Menu</span></button><button id="invite">Invite</button></header>
+<button id="ledger">₹300</button><button id="tour" aria-label="3D Menu" aria-haspopup="dialog" title="Dishes, people & truck (M)">3D<span> Menu</span></button><button id="invite">Invite</button><button id="settings" aria-label="Settings" title="Settings (P)" aria-haspopup="dialog"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M9.6 2h4.8l.5 2.6 2 .9 2.4-1.1 2.4 4.1-2 1.8v3.4l2 1.8-2.4 4.1-2.4-1.1-2 .9-.5 2.6H9.6l-.5-2.6-2-.9-2.4 1.1-2.4-4.1 2-1.8v-3.4l-2-1.8 2.4-4.1 2.4 1.1 2-.9Z"/><circle cx="12" cy="12" r="3.4"/></svg></button></header>
 <div id="tips"></div><aside id="tasks">Connecting…</aside>
 <div id="reticle"></div><div id="guide"></div><div id="toast" role="status"></div>
 <div id="pad"><i></i></div>
@@ -772,6 +803,26 @@ function roomSocket(code,isHost){
   }
   return api
 }
+// Preferences are local to this browser, separate from room saves.
+const prefKey='hotel-squad:settings:v1'
+const defaults={quality:'auto',shadows:true,brightness:100,fov:72,sensitivity:100,invert:false,bob:true,crosshair:true,hints:true,stick:'auto'}
+function loadPrefs(){
+  const result={...defaults}
+  try{
+    const raw=JSON.parse(localStorage.getItem(prefKey))||{}
+    for(const key of Object.keys(defaults)){
+      const v=raw[key]
+      if(typeof defaults[key]==='boolean'&&typeof v==='boolean')result[key]=v
+    }
+    for(const [key,min,max] of [['brightness',75,135],['sensitivity',25,200],['fov',60,95]]){
+      if(Number.isInteger(raw[key])&&raw[key]>=min&&raw[key]<=max)result[key]=raw[key]
+    }
+    if(['auto','eco','balanced','high'].includes(raw.quality))result.quality=raw.quality
+    if(['auto','on','off'].includes(raw.stick))result.stick=raw.stick
+  }catch{}
+  return result
+}
+const prefs=loadPrefs()
 const draw=(()=>{
 
 
@@ -829,7 +880,8 @@ function shade(x,z,w,d,parent=scene){
  const o=new T.Mesh(new T.PlaneGeometry(w,d),shadeMat);o.rotation.x=-Math.PI/2;o.position.set(x,.025,z);parent.add(o)
 }
 function resize(){
-  renderer.setPixelRatio(Math.min(devicePixelRatio,compact?1.2:1.6))
+  const limit={auto:compact?1.2:1.6,eco:.75,balanced:1,high:2}[prefs.quality]
+  renderer.setPixelRatio(Math.min(devicePixelRatio,limit))
   renderer.setSize(innerWidth,innerHeight)
   cam.aspect=innerWidth/innerHeight
   cam.updateProjectionMatrix()
@@ -1271,7 +1323,7 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
     cam.position.set(van.position.x-Math.sin(behind)*d,1.65+Math.tan(-pitch)*d+Math.max(0,4-d)*.75,van.position.z-Math.cos(behind)*d)
     cam.lookAt(van.position.x,1.12,van.position.z)
   }else{
-    const step=p.walk?Math.sin(t*10.8):0
+    const step=p.walk&&prefs.bob?Math.sin(t*10.8):0
     cam.position.set(base.x,1.585+.014*step,base.z)
     cam.rotation.set(pitch,yaw,0,'YXZ')
     const reach=Math.sin(Math.PI*Math.max(0,Math.min(1,(ms-action)/570)))
@@ -1354,6 +1406,21 @@ draw.inspect=(node,tab,index,angle,tilt,dt)=>{
   camera.lookAt(0,y,0)
   renderer.render(view,camera)
 }
+let previousQuality
+draw.configure=()=>{
+  if(previousQuality!==prefs.quality){if(previousQuality)resize();previousQuality=prefs.quality}
+  if(renderer.shadowMap.enabled!==prefs.shadows){
+    renderer.shadowMap.enabled=prefs.shadows
+    sun.castShadow=prefs.shadows
+    renderer.shadowMap.needsUpdate=true
+  }
+  renderer.toneMappingExposure=1.06*prefs.brightness/100
+  if(cam.fov!==prefs.fov){cam.fov=prefs.fov;cam.updateProjectionMatrix()}
+  document.body.dataset.stick=prefs.stick
+  document.body.classList.toggle('noHints',!prefs.hints)
+  document.body.classList.toggle('noDot',!prefs.crosshair)
+}
+draw.configure()
 return draw})()
 ;(()=>{
 
@@ -1619,7 +1686,47 @@ function cookFrame(ms){
  ctx.fillStyle='#fff2ca';ctx.font='bold 18px system-ui';ctx.fillText(r[0].label,18,302)
  ctx.textAlign='right';ctx.fillStyle=heat?'#91e6ff':'#c1d9ce';ctx.fillText(cold?'COLD PREP':heat?'GAS ON':'GAS OFF',642,302);ctx.textAlign='left'
 }
+function settingsPage(){
+  const range=(id,label,min,max,step,suffix)=>`<label class="slide">${label}<output for="pref-${id}">${prefs[id]}${suffix}</output><input id="pref-${id}" data-pref="${id}" data-unit="${suffix}" type="range" min="${min}" max="${max}" step="${step}" value="${prefs[id]}"></label>`
+  const toggle=(id,label)=>`<label>${label}<input role="switch" data-pref="${id}" type="checkbox" ${prefs[id]?'checked':''}></label>`
+  const select=(id,label,items)=>`<label>${label}<select data-pref="${id}">${items.map(([v,name])=>`<option value="${v}" ${prefs[id]===v?'selected':''}>${name}</option>`).join('')}</select></label>`
+  $('h2').textContent='Settings'
+  $('article').innerHTML=`<section class="prefGrid">
+  <section><h3>Graphics</h3>
+  ${select('quality','Resolution',[['auto','Auto'],['eco','Performance'],['balanced','Balanced'],['high','High']])}
+  ${toggle('shadows','Sun shadows')}
+  ${range('brightness','Brightness',75,135,5,'%')}
+  <h3>Interface</h3>
+  ${toggle('crosshair','Centre dot')}
+  ${toggle('hints','Navigation hints')}
+  </section><section><h3>Camera & controls</h3>
+  ${range('fov','Field of view',60,95,1,'°')}
+  ${range('sensitivity','Look sensitivity',25,200,5,'%')}
+  ${toggle('invert','Invert vertical look')}
+  ${toggle('bob','Walking motion')}
+  ${select('stick','Joystick',[['auto','Auto'],['on','Always on'],['off','Keyboard only']])}
+  </section></section>
+  <p id="prefNote" role="status">Changes save on this device. Your shift continues.</p>
+  <footer><button id="resetPrefs">Reset settings</button><button id="prefDone">Done</button></footer>`
+  const save=()=>{
+    draw.configure()
+    try{localStorage.setItem(prefKey,JSON.stringify(prefs));$('#prefNote').textContent='Saved on this device. Your shift continues.'}
+    catch{$('#prefNote').textContent='Storage unavailable. Changes apply to this tab only.'}
+  }
+  for(const el of document.querySelectorAll('[data-pref]')){
+    el.oninput=()=>{
+      const key=el.dataset.pref
+      prefs[key]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value
+      if(el.type==='range')el.previousElementSibling.textContent=el.value+el.dataset.unit
+      save()
+    }
+  }
+  $('#resetPrefs').onclick=()=>{Object.assign(prefs,defaults);settingsPage();save();$('#resetPrefs').focus()}
+  $('#prefDone').onclick=()=>modal.close()
+}
+$('#settings').onclick=()=>show('settings')
 function show(type){
+  modal.classList.toggle('preferences',type==='settings')
   modal.classList.toggle('service',['kitchen','orders','ledger','shop'].includes(type))
   mode=type;lastMode=''
   modal.classList.toggle('studio',type==='studio')
@@ -1629,6 +1736,10 @@ function show(type){
   contents()
 }
 function contents(){
+  if(modal.open&&mode==='settings'){
+    if(lastMode!=='settings'){lastMode='settings';settingsPage()}
+    return
+  }
   if(modal.open&&mode==='studio'){
     if(lastMode!=='studio'){lastMode='studio';studioPage('food',0)}
     return
@@ -1765,6 +1876,7 @@ window.addEventListener('keydown',e=>{
   if(modal.open)return
   keys.add(e.code)
   if(e.repeat)return
+  if(e.code==='KeyP'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)show('settings')
   if(e.code==='KeyE')use()
   if(['Digit1','Digit2','Digit3'].includes(e.code))buttons[Number(e.code.at(-1))-1].click()
   if(e.code==='KeyO')show('orders')
@@ -1789,9 +1901,9 @@ pad.onlostpointercapture=resetPad
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,e.pointerId]}
 canvas.onpointermove=e=>{
  if(!drag||drag[2]!==e.pointerId)return
- const sens=e.pointerType==='touch'?.006:.004
+ const sens=(e.pointerType==='touch'?.006:.004)*prefs.sensitivity/100
  yaw-=(e.clientX-drag[0])*sens
- pitch=Math.max(driving?-.83:-1.38,Math.min(driving?-.08:1.36,pitch-(e.clientY-drag[1])*sens))
+ pitch=Math.max(driving?-.83:-1.38,Math.min(driving?-.08:1.36,pitch-(e.clientY-drag[1])*sens*(prefs.invert?-1:1)))
  drag=[e.clientX,e.clientY,e.pointerId]
 }
 canvas.onlostpointercapture=()=>drag=null
