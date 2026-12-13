@@ -105,6 +105,61 @@ dialog.studio::backdrop{background:#061514ce}
 .caption{color:#b7cfc7;font-size:12px;margin-top:4px}
 @media(max-width:400px){dialog.studio{padding:10px}.switches button{font-size:12px}.pager select{font-size:14px}}
 @media(max-height:490px){dialog.studio{padding:7px 12px}.studio h2{font-size:18px;margin:4px}.studio #close{padding:6px 10px}.switches{margin-right:54px}.switches,.pager{padding:4px 0}.switches button,.pager select{padding:5px}#stage{height:max(128px,calc(95dvh - 198px))}.caption{margin:0}}
+
+#tasks{width:201px;padding:11px;line-height:1.4;max-height:calc(100dvh - 212px);overflow:auto;touch-action:pan-y;scrollbar-width:thin}
+#tasks *{touch-action:pan-y}
+#tasks button{display:block;width:100%;text-align:left;box-shadow:none;padding:7px 9px;margin:5px 0 0;font-size:12px;border-radius:9px}
+#tasks .chosen,.ticket.chosen{border-color:#fcd285;background:#27534a}
+#tasks em{font-style:normal;color:#ffdc97;display:block;font-size:11px}
+#tasks b{font-size:14px}
+#tasks .time{display:flex;justify-content:space-between;color:#ffdb8b}
+#tasks .track{height:4px;border-radius:4px;background:#ffffff28;margin:7px 0;overflow:hidden}
+#tasks .track i{display:block;height:100%;background:#ffcc74}
+#tasks .goal{font-size:11px;line-height:1.55;color:#c9dcd4}
+.ticket{display:block;text-align:left;width:100%;margin:6px 0;padding:10px 12px}
+.ticket small{display:block;font-size:11px;letter-spacing:.04em}
+.make{background:#ffd078;color:#142e26;font-weight:800}
+.make:disabled{opacity:.6}
+#boardActions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#boardActions button{flex:1;padding:11px 9px}
+#cookScene{width:100%;height:clamp(116px,28dvh,225px);position:static;display:block;border-radius:13px;margin:10px 0;touch-action:none;background:#102220}
+#prepare{font-size:16px;min-height:46px;width:100%;margin-top:8px}
+#prepTrack{display:block;background:#324740;height:6px;border-radius:5px;overflow:hidden;margin-top:10px}
+#prepTrack i{background:#ffc575;height:100%;display:block}
+#cookStatus,.subline{display:block;color:#c2d9cf;font-size:12px}
+.pantryNeed{color:#ffb181}
+#kitchenMsg{color:#ffd078;min-height:16px;display:block;font-size:12px}
+#steps{font-size:12px;color:#e5f2df;margin:7px 0}
+#steps summary{cursor:pointer}
+#steps ol{padding-left:24px}
+#steps .now{color:#ffd078;font-weight:800}
+#tasks .stockbtn{color:#ffda88;text-align:center}
+#tasks .tname{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.service{width:min(465px,94vw);max-height:94dvh;padding:17px}
+dialog.service h2{font-size:22px;margin:5px 0 15px}
+dialog.service article{font-weight:500}
+#shiftEnd{background:#ffe2a1;color:#13382d;padding:12px;border-radius:11px;margin-bottom:10px}
+@media(pointer:coarse),(max-width:740px){
+ #tasks{width:137px;max-height:calc(100dvh - 290px);padding:7px}
+ #tasks .time,#tasks .goal,#tasks em{font-size:10px}
+ #tasks button{font-size:11px;padding:6px}
+ #tasks b{font-size:11px}
+ #tasks .goal{display:none}
+ #tips{max-width:calc(100vw - 163px);white-space:normal}
+ #tasks .track{margin:5px 0}
+ nav button{padding:10px 13px}
+}
+@media(max-height:490px){
+ #tasks{display:block;top:73px;left:8px;width:138px;padding:5px;max-height:calc(100dvh - 212px);min-height:74px}
+ #tasks .goal,#tasks .track{display:none}
+ #tasks button{padding:4px 7px;font-size:10px}
+ #tasks .time{font-size:10px}
+ #tasks b{font-size:11px}
+ #cookScene{height:107px}
+ dialog.service{padding:10px}
+ #guide{display:none}
+}
+.driving #tasks{display:none}
 </style>
 
 </head>
@@ -114,7 +169,7 @@ dialog.studio::backdrop{background:#061514ce}
 <div id="tips"></div><aside id="tasks">Connecting…</aside>
 <div id="reticle"></div><div id="guide"></div><div id="toast" role="status"></div>
 <div id="pad"><i></i></div>
-<nav><button>Cook</button><button>Cleaner</button><button>Cashier</button></nav>
+<nav><button>Cook</button><button>Cleaner</button><button>Server</button></nav>
 <button id="use">Interact</button>
 <dialog aria-labelledby="dialog-title"><button id="close" aria-label="Close">✕</button><h2 id="dialog-title"></h2><article></article></dialog>
 <script type="module">
@@ -123,7 +178,7 @@ try{
  const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js').catch(()=>import('https://unpkg.com/three@0.170.0/build/three.module.js'))
 const kits=(await import('./kerala-kits.js')).createKits(T)
 // Shared layout and rules. Only the server applies actions.
-const roles=['Cook','Cleaner','Cashier']
+const roles=['Cook','Cleaner','Server']
 const prices={rice:12,coconut:10,dal:9,tea:2,milk:3,flour:8,beef:58,chicken:52,spices:8,vegetables:12,chickpeas:11,coffee:5,banana:6,lime:4,sugar:2,soap:4}
 // Stable keys keep earlier tickets valid. Sell prices and art come from the same catalogue.
 const recipes={
@@ -200,7 +255,7 @@ function inRoom(x,z){
 const dist=(a,b)=>Math.hypot(a.x-b[0],a.z-b[1])
 function fresh(){
   return {players:{},van:{x:10,z:-1,a:Math.PI/2,driver:null},day:1,cash:300,
-    stock:pantry(),tables:seats.map(()=>({phase:'free'})),
+    elapsed:0,closed:false,stock:{...pantry(),rice:3,dal:1,vegetables:1,chicken:0,beef:0,soap:5},tables:seats.map(()=>({phase:'free'})),
     sales:0,cost:0,paid:0,washed:0,dirt:0,served:0,spawn:0,next:1,time:0,bonus:0,level:1}
 }
 function join(s,id){
@@ -210,7 +265,7 @@ function join(s,id){
   return true
 }
 function leave(s,id){
-  disembark(s,id)
+  release(s,id);disembark(s,id)
   delete s.players[id]
 }
 function goals(s){
@@ -233,31 +288,126 @@ function near(s,p){
     .sort((a,b)=>dist(p,spots[a])-dist(p,spots[b]))[0]
 }
 const ticket=(s,phase)=>s.tables.findIndex(t=>t.phase===phase)
-function hint(s,p){
-  const key=near(s,p), i=ticket(s,'order'), j=ticket(s,'bill')
-  if(key==='stove')return i<0?'No orders':'Cook '+dishName(s.tables[i].dish)+' · T'+(i+1)
-  if(key==='till')return j<0?'No bills':'Collect ₹'+menu[s.tables[j].dish][0]+' · T'+(j+1)
-  if(key?.startsWith('T')){
-    const t=s.tables[+key.slice(1)]
-    return 'T'+(+key.slice(1)+1)+' · '+(({free:'Available',ready:'Serve '+dishName(t.dish),dirty:'Wipe table',order:'Cook '+dishName(t.dish)+' at stove',bill:'Collect at till'})[t.phase]||t.phase)
-  }
-  return ({shop:'Optional restock',van:s.van.driver?'Ride along':'Drive truck',exit:p.seat?'Leave truck':'Park & exit',floor:'Mop floor'})[key]||'Move closer'
+
+// Host-owned service clock. One simulated minute per second of play.
+const recipesByDish={
+ appam:'Appachatti|mix Whisk coconut batter|gas Light burner|pour Pour batter|swirl Swirl to lace edges|cover Cover and steam|lift Lift appam|off Turn off gas|side Add vegetable stew',
+ dosa:'Dosa tawa|mix Mix rice and dal batter|gas Light burner|oil Oil hot tawa|pour Pour batter|spread Spread in circles|flip Flip dosa|fold Add masala and fold|off Turn off gas',
+ porotta:'Iron tawa|mix Mix flour and water|knead Knead dough|stretch Stretch thin|coil Coil and flatten|gas Light burner|oil Oil tawa|place Lay dough on tawa|flip Flip porotta|lift Lift and fluff|off Turn off gas|side Add beef fry',
+ biryani:'Biryani handi|gas Light burner|oil Heat oil|stir Sauté chicken and spices|layer Layer rice|cover Seal for dum|lift Fluff rice|off Turn off gas',
+ sadya:'Rice pot|rinse Rinse matta rice|gas Light burner|pour Add rice and water|cover Steam rice|lift Drain rice|off Turn off gas|leaf Lay banana leaf|side Portion curries and dal',
+ puttu:'Puttu steamer|mix Moisten rice flour|layer Layer flour and coconut|gas Light burner|cover Steam cylinder|off Turn off gas|lift Push out puttu|side Add kadala curry',
+ chai:'Tea saucepan|gas Light burner|pour Pour milk and water|stir Add tea leaves|off Turn off gas|strain Strain and pull tea',
+ kaapi:'Coffee filter|gas Light burner|pour Boil water|off Turn off gas|strain Brew decoction|mix Froth with milk',
+ pazham:'Frying kadai|mix Whisk flour batter|dip Dip banana slices|gas Light burner|oil Heat oil|place Lower slices|flip Turn golden fritters|lift Drain on rack|off Turn off gas',
+ vada:'Frying kadai|mix Grind soaked dal|knead Shape vada and samosa|gas Light burner|oil Heat oil|place Lower snacks|flip Turn snacks|lift Drain on rack|off Turn off gas',
+ shake:'Blender|layer Add banana and sugar|pour Add milk|blend Blend until smooth|strain Pour into glass',
+ lime:'Juice jug|squeeze Squeeze limes|pour Add sugar and water|stir Stir juice|strain Pour over ice'
 }
-function consume(s,k){
-  if(s.stock[k]>0){s.stock[k]--;return}
-  const bill=prices[k]+1
-  s.cash-=bill;s.cost+=bill
+const steps={}
+for(const k of foodKeys){
+ const [vessel,...actions]=recipesByDish[k].split('|')
+ steps[k]=['tool '+vessel,...actions,'plate Plate '+dishName(k)].map(line=>({op:line.split(' ')[0],label:line.slice(line.indexOf(' ')+1)}))
+}
+const goods=t=>t.items||[t.dish]
+const total=t=>goods(t).reduce((v,k)=>v+menu[k][0],0)
+const current=t=>steps[t.dish][t.step||0]
+const clockText=s=>{
+ const min=Math.min(720,Math.floor(s.elapsed||0)),hour=6+Math.floor(min/60)
+ return (hour%12||12)+':'+String(min%60).padStart(2,'0')+(hour<12?' AM':' PM')
+}
+function supplies(s,i=-1){
+ const needs={}
+ s.tables.forEach((t,j)=>{
+   if(i!==-1&&j!==i)return
+   if(['order','arriving','cooking'].includes(t.phase)){
+     for(const k of goods(t).slice((t.part||0)+(t.phase==='cooking'?1:0)))
+       for(const a of menu[k].slice(1))needs[a]=(needs[a]||0)+1
+   }
+   if(t.phase!=='free'&&!t.wipes)needs.soap=(needs.soap||0)+1
+ })
+ if(i<0&&s.dirt&&!s.mops)needs.soap=(needs.soap||0)+1
+ return needs
+}
+const basket=(s,i=-1)=>Object.entries(supplies(s,i)).map(([k,n])=>[k,Math.max(0,n-s.stock[k])]).filter(([,n])=>n)
+const costOf=b=>b.reduce((v,[k,n])=>v+prices[k]*n,0)
+const missing=(s,t)=>menu[t.dish].slice(1).filter(k=>!s.stock[k])
+const activeTicket=t=>['order','cooking','ready','dirty','bill'].includes(t?.phase)
+function active(s,p){
+ if(activeTicket(s.tables[p.focus])&&(!s.tables[p.focus].owner||s.players[s.tables[p.focus].owner]===p))return p.focus
+ const priority=p.role==='Cleaner'?['dirty','bill','ready','order','cooking']:p.role==='Server'?['ready','bill','order','cooking','dirty']:['cooking','order','ready','bill','dirty']
+ for(const phase of priority){
+   const i=s.tables.findIndex(t=>t.phase===phase&&(!t.owner||s.players[t.owner]===p))
+   if(i>=0)return i
+ }
+ return -1
+}
+function hint(s,p){
+ const key=near(s,p),i=active(s,p),t=s.tables[i]
+ if(key==='stove')return p.role!=='Cook'?'Switch to Cook':t&&['order','cooking'].includes(t.phase)?'T'+(i+1)+' · Prepare':'Select ticket'
+ if(key==='till')return 'Stock & targets'
+ if(key?.startsWith('T')){
+   const j=+key.slice(1),v=s.tables[j]
+   return 'T'+(j+1)+' · '+({free:'Available',arriving:'Arriving',leaving:'Leaving',eating:'Eating',ready:'Serve meal',dirty:'Wipe '+(v.wipes||0)+'/3',order:'View order',cooking:'View steps',bill:'Collect ₹'+(v.dish?total(v):0)})[v.phase]
+     ?.toString()
+ }
+ return ({shop:'Buy supplies',van:s.van.driver?'Ride along':'Drive truck',exit:p.seat?'Leave truck':'Park & exit',floor:'Mop '+(s.mops||0)+'/4'})[key]||'Move closer'
+}
+function release(s,id){for(const t of s.tables)if(t.owner===id)delete t.owner}
+function kitchen(s,id,m){
+ const p=s.players[id],i=m.cook,t=s.tables[i]
+ if(!Number.isInteger(i)||p.focus!==i||!['order','cooking'].includes(t?.phase))return 'Select an active ticket'
+ if(p.role!=='Cook'||near(s,p)!=='stove')return 'Use the stove as Cook'
+ if(t.owner&&t.owner!==id)return 'Another cook is preparing this dish'
+ if(m.step!==(t.step||0)||m.part!==(t.part||0)||m.dish!==t.dish)return 'Check the current step'
+ if((t.after||0)>s.time)return 'Wait for the pan'
+ const next=current(t)
+ if(m.op!==next.op)return 'Follow the recipe'
+ if(next.op==='tool'){
+   if(m.tool!==next.label)return 'Choose '+next.label
+   if(t.phase==='order'){
+     const lack=missing(s,t)
+     if(lack.length)return 'Buy '+lack.join(', ')+' at Ravi’s'
+     for(const k of menu[t.dish].slice(1))s.stock[k]--
+     t.phase='cooking'
+   }
+ }
+ t.owner=id;t.lastOp=next.op;t.started=s.time;t.step=(t.step||0)+1
+ p.cookingUntil=s.time+1.45
+ if(!current(t)){
+   const part=(t.part||0)+1
+   delete t.owner;t.step=0;t.part=part;t.after=0;delete t.lastOp
+   if(part<goods(t).length){
+     t.dish=t.items[part];t.phase='order'
+     return 'Plated · now prepare '+dishName(t.dish)
+   }
+   t.phase='ready';t.dish=goods(t)[0]
+   return 'T'+(i+1)+' ready · take to table'
+ }
+ const duration=({gas:1.25,cover:3.8,flip:1.9,spread:3,place:2.7,blend:2.2,stir:1.6})[next.op]||.78
+ t.after=s.time+Math.max(.65,duration*(1-.08*(s.level-1)))
+ return ' '
+}
+function advanceDay(s){
+ const win=s.closed?s.success:done(s)
+ if(!s.closed&&!win)return 'Finish targets by 6 PM'
+ if(win){s.cash+=100;s.bonus+=100}
+ s.special=s.tables.find(t=>['arriving','order','cooking','ready'].includes(t.phase))?.dish||foodKeys[s.spawn%foodKeys.length]
+ Object.assign(s,{day:s.day+1,sales:0,cost:0,paid:0,washed:0,served:0,elapsed:0,closed:false,success:false,next:s.time+2})
+ return win?'New day · ₹100 bonus':'New shift · targets reset'
 }
 function act(s,id,m){
-  const p=s.players[id]
-  if(!p||!m||typeof m!=='object')return
-  if(roles.includes(m.role)){p.role=m.role;return m.role}
-  if(m.next&&done(s)){
-    s.special=s.tables.find(t=>['arriving','order','cooking','ready'].includes(t.phase))?.dish||foodKeys[s.spawn%foodKeys.length]
-    s.cash+=100
-    Object.assign(s,{day:s.day+1,sales:0,cost:0,paid:0,washed:0,served:0,bonus:s.bonus+100})
-    return 'New day · ₹100 bonus'
-  }
+ const p=s.players[id]
+ if(!p||!m||typeof m!=='object')return
+ if(m.next)return advanceDay(s)
+ if(s.closed&&!(p.seat!=null&&Object.keys(m).length===0))return 'Shift over · open the ledger'
+ if(roles.includes(m.role)){release(s,id);if(p.role!==m.role)p.focus=-1;p.role=m.role;if(Number.isInteger(m.select)&&activeTicket(s.tables[m.select]))p.focus=m.select;return m.role}
+ if(Number.isInteger(m.focus)){
+   if(m.focus!==-1&&!activeTicket(s.tables[m.focus]))return 'Ticket no longer active'
+   if(p.focus!==m.focus)release(s,id)
+   p.focus=m.focus;return ' '
+ }
+ if(m.cook!=null)return kitchen(s,id,m)
   if(m.upgrade){
     if(s.level>=4||s.cash<250)return 'Keep ₹50 in reserve · maximum level 4'
     s.cash-=200;s.cost+=200;s.level++
@@ -287,6 +437,13 @@ function act(s,id,m){
     return 'Move to open road'
   }
   if(key==='shop'){
+    if(m.restock){
+      const shopping=basket(s),amount=costOf(shopping)
+      if(!amount)return 'All open orders covered'
+      if(s.cash<amount)return 'Buy individual items or return surplus'
+      for(const [k,n] of shopping)s.stock[k]+=n
+      s.cash-=amount;s.cost+=amount;return 'Restocked for ₹'+amount
+    }
     if(typeof m.sell==='string'&&Object.hasOwn(prices,m.sell)&&s.stock[m.sell]>0){
       s.stock[m.sell]--;s.cash+=prices[m.sell];s.cost-=prices[m.sell]
       return 'Returned '+m.sell
@@ -297,36 +454,39 @@ function act(s,id,m){
     s.cash-=c;s.cost+=c;s.stock[k]++
     return k+' +1'
   }
-  if(m.buy||m.sell)return 'Visit the shop'
-  const i=key.startsWith('T')?Number(key.slice(1)):ticket(s,key==='stove'?'order':'bill')
-  const t=s.tables[i]
-  if(key==='floor'||t?.phase==='dirty'&&key.startsWith('T')){
+  if(m.buy||m.sell||m.restock)return 'Visit Ravi across the street'
+  if(key==='stove')return 'Select a ticket to cook'
+  const i=key.startsWith('T')?Number(key.slice(1)):-1,t=s.tables[i]
+  if(key==='floor'||t?.phase==='dirty'){
     if(p.role!=='Cleaner')return 'Switch to Cleaner'
-    if(key==='floor'&&!s.dirt)return 'Already clean'
-    consume(s,'soap')
-    if(key==='floor')s.dirt=0
-    else {s.tables[i]={phase:'free'};s.washed++}
-    return 'Cleaned'
+    const floor=key==='floor',n=(floor?s.mops:t.wipes)||0
+    if(s.time<(p.busy||0))return 'Finish the stroke'
+    if(!n&&!s.stock.soap)return 'Buy soap at Ravi’s'
+    if(!n)s.stock.soap--
+    p.motion=floor?'mop':'wipe';p.busy=s.time+.6
+    if(floor){
+      s.mops=n+1
+      if(s.mops>=4){s.dirt=0;s.mops=0;return 'Floor clean'}
+    }else{
+      t.wipes=n+1
+      if(t.wipes>=3){s.tables[i]={phase:'free'};s.washed++;return 'Table clean'}
+    }
+    return floor?'Mop again':'Wipe again'
   }
   if(!t)return hint(s,p)
-  if(key==='stove'){
-    if(p.role!=='Cook')return 'Switch to Cook'
-    for(const k of menu[t.dish].slice(1))consume(s,k)
-    Object.assign(t,{phase:'cooking',until:s.time+4-(s.level-1)*.7});p.cookingUntil=t.until
-    return 'Cooking for T'+(i+1)
-  }
-  if(key==='till'){
-    if(p.role!=='Cashier')return 'Switch to Cashier'
-    const amount=menu[t.dish][0]
+  if(t.phase==='bill'){
+    const amount=total(t)
     s.sales+=amount;s.cash+=amount;s.paid++
+    p.motion='cash';p.busy=s.time+1.05
     Object.assign(t,{phase:'leaving',until:s.time+guestPaths[i].duration})
-    return 'Paid ₹'+amount
+    return 'T'+(i+1)+' · received ₹'+amount
   }
   if(t.phase==='ready'){
-    Object.assign(t,{phase:'eating',until:s.time+5})
-    if(t.dish===(s.special||'appam'))s.served++
+    p.motion='serve';p.busy=s.time+.72
+    Object.assign(t,{phase:'eating',until:s.time+7})
+    if(goods(t).includes(s.special||'appam'))s.served++
     s.dirt++
-    return 'Served'
+    return 'Served T'+(i+1)
   }
   return hint(s,p)
 }
@@ -404,21 +564,30 @@ function tick(s,inputs,dt){
     }
   }
   for(const p of occupants(s))if(p.seat>0)Object.assign(p,{x:s.van.x,z:s.van.z,a:s.van.a,walk:false})
-  if(s.time>=s.next){
+  for(const t of s.tables)if(t.owner&&(!s.players[t.owner]||near(s,s.players[t.owner])!=='stove'||s.time-t.started>35))delete t.owner
+  if(!s.closed){
+    s.elapsed=Math.min(720,(s.elapsed||0)+dt)
+    if(s.elapsed>=720){s.closed=true;s.success=done(s)}
+  }
+  if(!s.closed&&s.time>=s.next){
     const i=seatOrder.map((_,k)=>seatOrder[(k+s.spawn)%seatOrder.length]).find(j=>s.tables[j].phase==='free')
-    const who=names.findIndex((_,k)=>!s.tables.some(t=>t.who===k))
-    if(i!=null&&who>=0){
-      s.tables[i]={phase:'arriving',dish:foodKeys[s.spawn++%foodKeys.length],who,until:s.time+guestPaths[i].duration}
-      s.next=s.time+Math.max(6,13-s.day)
+    const free=names.map((_,j)=>j).filter(j=>!s.tables.some(t=>t.who===j||t.family?.includes(j)))
+    if(i!=null&&free.length){
+      const dish=foodKeys[s.spawn%foodKeys.length]
+      const family=free.length>=2&&(s.spawn%3===1||i>=8)
+      const items=family?[dish,dish==='chai'?'pazham':'chai']:[dish]
+      s.spawn++
+      s.tables[i]={phase:'arriving',dish,items,part:0,who:free[0],family:family?[free[1]]:[],until:s.time+guestPaths[i].duration}
+      s.next=s.time+Math.max(12,21-s.day)
     }
   }
-  for(let t of s.tables){
+  for(const t of s.tables){
     if(t.until>s.time)continue
-    if(t.phase==='leaving'){delete t.who;t.phase='dirty'}
-    else t.phase=({arriving:'order',cooking:'ready',eating:'bill'})[t.phase]||t.phase
+    if(t.phase==='leaving'){delete t.who;delete t.family;t.phase='dirty'}
+    else if(t.phase==='arriving')t.phase='order'
+    else if(t.phase==='eating')t.phase='bill'
   }
 }
-
 const catalog=(()=>{
 // Shapes use world positions relative to the asset origin. Characters face +Z.
 const models={}
@@ -485,7 +654,7 @@ function roomSocket(code,isHost){
   }}
   api.volatile=api
   let state,peer,uplink,online=false,serial=0,closed=false
-  const sid='hotelsquad-v1-'+code,hostId='hsquad-crew-'+code
+  const sid='hotelsquad-v1-'+code,hostId='hsquad-service-'+code
   function save(){
     if(!isHost)return
     try{localStorage.setItem(sid,JSON.stringify({...state,players:{},van:{...state.van,driver:null}}));localStorage.setItem('hs-latest',code)}catch{}
@@ -498,6 +667,7 @@ function roomSocket(code,isHost){
       actions[id]=performance.now()
       const msg=act(state,id,v)
       if(msg){
+        if(msg===' '){save();return}
         if(id==='local')emit('notice',msg)
         else send(links.get(id),'notice',msg)
         save()
@@ -543,6 +713,11 @@ function roomSocket(code,isHost){
     // Expand old five-table saves without discarding the cash, day or open tickets.
     while(state.tables.length<seats.length)state.tables.push({phase:'free'})
     state.stock={...pantry(),...state.stock}
+    state.elapsed=state.elapsed||0
+    for(const t of state.tables){
+      delete t.owner
+      if(t.phase==='cooking'&&!t.step){t.phase='ready';t.part=1}
+    }
     state.van.speed=0;state.van.steer=0;state.van.braking=false
     if(!clear(state.van.x,state.van.z,2.62))state.van=fresh().van
     join(state,'local');api.connected=true
@@ -774,6 +949,11 @@ function character(i){
   g.animate=(state,dt)=>{
     if(animator.state!==state)animator.setAnimation(state)
     animator.update(dt)
+    if(state==='wipe'){
+      const rig=c.rig
+      rig.torso.rotation.x=.31;rig.rightArm.shoulder.rotation.x=-1.03
+      rig.rightArm.shoulder.rotation.z=.65*Math.sin(animator.time*10)
+    }
     if(state==='sit')c.root.position.y=i===4||i===7?.025:0
     else c.root.position.y=0
   }
@@ -882,7 +1062,7 @@ for(const [w,d,z] of [[12,6,8]]){
 }
 sign(-7.58,2.59,-11.84,1.63,.43,'KITCHEN','STAFF ENTRANCE')
 sign(-4.05,2.62,-11.83,2.59,.59,'SERVICE','MALABAR   /   12 DISHES')
-sign(-7.124,.62,-6.54,1.32,.36,'BILLING','CASH COUNTER').rotation.y=Math.PI/2
+sign(-7.124,.62,-6.54,1.32,.36,'LEDGER','STOCK   /   TARGETS').rotation.y=Math.PI/2
 sign(-6.62,2.38,-16.722,2.06,.45,'COOK','APPAM   /   DOSA   /   CHAI')
 sign(0,2.65,-14.03,1.40,.35,'WASH','HAND WASH')
 for(const [x,z] of seats)shade(x,z,2.52,2.65)
@@ -936,7 +1116,11 @@ const tables=seats.map(([x,z],i)=>{
   const ac=i>=8
   const plate=group(scene,x-.275,ac?.791:.775,z+.19)
   plate.rotation.y=Math.PI;plate.scale.setScalar(.96)
-  return {tag:label(scene,'',x,1.74,z,'#183a33',.235),plate}
+  const extra=group(scene,x+.247,ac?.791:.775,z+.16)
+  extra.scale.setScalar(.86)
+  const marks=group(scene,x,ac?.794:.779,z)
+  for(let j=0;j<10;j++)prop(marks,'ball',j%2?'b96530':'78432b',.48*Math.sin(j*5),.002,.28*Math.cos(j*3),.05,.008,.043)
+  return {tag:label(scene,'',x,1.74,z,'#183a33',.235),plate,extra,marks}
 })
 const people=names.map((n,i)=>{const g=character(i+4);scene.add(g);return g})
 const team=['#186d69','#92452f','#594c91','#286198'].map((c,i)=>{
@@ -977,6 +1161,16 @@ prop(tools[1],'box','e4eef2',-.035,.067,-.041,.175,.02,.125,.28)
 prop(tools[2],'box','513524',-.033,.096,-.072,.175,.253,.018,.13)
 prop(tools[2],'box','fff1cc',-.033,.096,-.059,.149,.218,.01,.13)
 for(let i=0;i<5;i++)prop(tools[2],'box','815f41',-.038,.098+.018*i,-.052,.093,.003,.004,.13)
+const mopTool=group(grip)
+const rod=prop(mopTool,'tube','ddb779',0,-.24,-.26,.025,.88,.025)
+rod.rotation.x=.84
+prop(mopTool,'box','58b0ad',0,-.54,-.58,.31,.045,.14)
+for(let n=0;n<12;n++)prop(mopTool,'box','ecf2da',-.136+n*.025,-.562,-.59,.021,.026,.175)
+const noteMesh=group(grip)
+prop(noteMesh,'box','83be91',-.042,.06,-.045,.209,.116,.009)
+prop(noteMesh,'box','d1edbe',-.045,.059,-.036,.177,.081,.006)
+prop(noteMesh,'ball','488662',-.045,.06,-.031,.061,.061,.008)
+for(const dx of [-.085,.085])prop(noteMesh,'box','4f845c',-.045+dx,.06,-.029,.01,.096,.005)
 let chase=0,wasDriving=false
 function meshMat(k){if(!mats.has(k))mats.set(k,finish(k));return mats.get(k)}
 
@@ -1018,16 +1212,22 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
       g.position.lerp(new T.Vector3(u.x,0,u.z),f)
       body.rotation.y=u.a
       tag.write('P'+(u.slot+1)+' · '+u.role)
-      if(g.visible)body.animate(u.walk?'walk':u.cookingUntil>s.time?'cook':'idle',dt)
+      if(g.visible)body.animate(u.busy>s.time?(u.motion==='cash'?'wave':u.motion==='serve'?'carry':'wipe'):u.walk?'walk':u.cookingUntil>s.time?'cook':'idle',dt)
     }
   }
   spill.visible=mop.visible=!!s.dirt
+  spill.scale.set(1.35-.27*(s.mops||0),.035,.89-.15*(s.mops||0))
+  mop.write('Mop '+(s.mops||0)+'/4')
   people.forEach(o=>o.visible=false)
   s.tables.forEach((v,i)=>{
-    const {tag,plate}=tables[i]
+    const {tag,plate,extra,marks}=tables[i]
     tag.visible=v.phase!=='free'
-    tag.write('T'+(i+1)+' '+(v.phase==='order'?dishName(v.dish):v.phase==='cooking'?Math.ceil(v.until-s.time)+'s':v.phase))
-    displayFood(plate,['eating','bill','dirty','leaving'].includes(v.phase)?v.dish:null)
+    tag.write('T'+(i+1)+' '+(v.phase==='order'?dishName(v.dish)+(v.family?.length?' +1':''):v.phase==='cooking'?'Step '+(v.step+1):v.phase==='bill'?'₹'+total(v):v.phase))
+    const served=['eating','bill','leaving'].includes(v.phase)
+    displayFood(plate,served?goods(v)[0]:null)
+    displayFood(extra,served?goods(v)[1]:null)
+    marks.visible=v.phase==='dirty'
+    marks.scale.setScalar(1-(v.wipes||0)*.29)
     if(v.who==null)return
     const g=people[v.who],out=v.phase==='leaving',walk=out||v.phase==='arriving'
     const duration=guestPaths[i].duration
@@ -1036,11 +1236,20 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
     g.visible=true;g.position.set(gx,0,gz)
     g.rotation.y=walk?a+(out?Math.PI:0):Math.PI
     g.animate(walk?'walk':'sit',dt)
+    if(v.family?.length){
+      const second=people[v.family[0]],progress=walk?Math.max(0,Math.min(1,r-.08*Math.sin(Math.PI*r))):1
+      const [xx,zz,rot]=guestPose(i,progress)
+      second.visible=true
+      second.position.set(xx+(i<8?.64:.72)*Math.max(0,(progress-.91)/.09),0,zz)
+      second.rotation.y=walk?rot+(out?Math.PI:0):Math.PI
+      second.animate(walk?'walk':'sit',dt)
+    }
   })
   const driving=p.seat!=null,base=team[p.slot].g.position
   const focus=near(s,p)
   const local=focus?.startsWith('T')?s.tables[+focus.slice(1)]:null
-  const ready=local?.phase==='ready'?local:s.tables.find(v=>v.phase==='ready')
+  const choice=s.tables[p.focus]
+  const ready=local?.phase==='ready'?local:choice?.phase==='ready'?choice:s.tables.find(v=>v.phase==='ready')
   const serving=!driving&&ready&&inRoom(p.x,p.z)!=='street'&&p.role!=='Cleaner'
   displayFood(carried,serving?ready.dish:null)
   const trayScale=Math.min(.88,cam.aspect*.92)
@@ -1070,7 +1279,19 @@ function draw(s,id,ms,yaw,pitch,zoom,action){
     grip.scale.setScalar(scaled)
     grip.position.set(.32*Math.min(1,cam.aspect)+.009*step-.076*reach,-.293+.008*step+.086*reach,-.46-.08*reach)
     grip.rotation.set(-.22-reach*.77,.1,-.16+.04*step)
-    tools.forEach((g,i)=>g.visible=roles[i]===p.role)
+    const motion=p.busy>s.time?p.motion:'',sweep=Math.sin(Math.PI*Math.min(1,Math.max(0,(p.busy-s.time)/.6||0)))
+    const mopping=p.role==='Cleaner'&&(focus==='floor'||motion==='mop')
+    mopTool.visible=mopping;noteMesh.visible=motion==='cash'
+    tools.forEach((g,i)=>g.visible=roles[i]===p.role&&!mopping&&!noteMesh.visible)
+    if(mopping){grip.position.y+=.135;grip.rotation.x-=.30;grip.position.z-=.09}
+    if(motion==='wipe'||motion==='mop'){
+      grip.position.x-=sweep*.34;grip.position.z-=sweep*.20
+      grip.rotation.z-=sweep*.55
+    }else if(motion==='cash'){
+      const q=1-(p.busy-s.time)/1.05
+      grip.position.set(.04+.15*q,-.09-.12*q,-.68+.31*q)
+      grip.rotation.z=.35*Math.sin(q*Math.PI)
+    }
     for(const o of fingerParts)o.material=meshMat(looks[p.slot].skin.slice(1))
     cuff.material=meshMat(looks[p.slot].topColor.slice(1))
   }
@@ -1153,7 +1374,7 @@ let s,p,yaw=-1.18,pitch=-.105,zoom=5.7,action=-1000,driving=false,joy=[0,0],time
 const modal=$('dialog'),buttons=[...document.querySelectorAll('nav button')]
 function note(str){$('#toast').textContent=str;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3000)}
 const send=data=>{if(socket.connected)socket.emit('act',data)}
-const cast=['Hari · Porotta master','Anju · Service','Arun · Cashier','Manu · Waiter','Anu · Guest','Binu · Guest','Dev · Guest','Leela · Guest','Ram · Guest','Ravi · Grocer']
+const cast=['Hari · Porotta master','Anju · Service','Arun · Server','Manu · Waiter','Anu · Guest','Binu · Guest','Dev · Guest','Leela · Guest','Ram · Guest','Ravi · Grocer']
 let tab='food',idx=0,angle=0,tilt=.65,dirty=true,shownAt=0
 function studioPage(next,index){
   tab=next
@@ -1193,7 +1414,213 @@ function studioPage(next,index){
   dirty=true
 }
 window.addEventListener('resize',()=>{dirty=true})
+
+// The sidebar is a view of the host's tickets. Selection belongs to one player.
+let detail=-1,showShopRoute=false,noticeUntil=0
+const money=n=>'₹'+n
+const statusText=t=>({arriving:'Arriving',order:'Ordered',cooking:'Cooking',ready:'Serve',eating:'Eating',bill:'Collect '+money(total(t)),leaving:'Leaving',dirty:'Wipe table'})[t.phase]
+const party=t=>goods(t).length>1?'Family · 2':'Solo'
+const desc=t=>goods(t).map((k,j)=>(j<(t.part||0)?'✓ ':'')+dishName(k)).join(' + ')
+const visibleTickets=()=>s.tables.map((t,i)=>({t,i})).filter(({t})=>t.phase!=='free')
+const ticketButton=(t,i,mini)=>'<button class="ticket '+(p.focus===i?'chosen':'')+'" data-ticket="'+i+'"><strong>T'+(i+1)+' · '+statusText(t)+'</strong><span class="tname">'+(mini?' '+desc(t):'<br>'+desc(t))+'</span><em>'+party(t)+(t.owner?' · P'+(1+(s.players[t.owner]?.slot||0)):'')+'</em></button>'
+function sidebar(){
+ const ok=goals(s).filter(([a,b])=>a>=b).length
+ const list=visibleTickets()
+ const board='<section class="time"><b>'+clockText(s)+'</b><span>→ 6 PM</span></section><section class="track"><i style="width:'+Math.min(100,(s.elapsed||0)/7.2)+'%"></i></section>'+
+ '<button class="stockbtn" data-view="ledger">'+(s.closed?'Shift over':ok+'/5 targets · Stock')+'</button>'+
+ '<section class="goal">'+goals(s).map(([n,k,name])=>(n>=k?'✓ ':'')+name+' '+n+'/'+k).join('<br>')+'</section>'+
+ '<button data-view="orders">Orders · '+list.length+'  ›</button>'+list.map(({t,i})=>ticketButton(t,i,true)).join('')
+ const panel=$('#tasks')
+ if(panel._board!==board){panel.innerHTML=board;panel._board=board}
+}
+function inspectOrder(i){
+ detail=i;showShopRoute=false
+ if(activeTicket(s.tables[i]))send({focus:i})
+ show('kitchen')
+}
+$('#tasks').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(b.dataset.ticket!==undefined)inspectOrder(+b.dataset.ticket)
+ if(b.dataset.view)show(b.dataset.view)
+}
+function updateCook(){
+ const t=s.tables[detail]
+ const wait=$('#prepTrack i'),button=$('#prepare')
+ if(!wait||!button||!t)return
+ const secs=Math.max(0,(t.after||0)-s.time)
+ const fraction=secs?1-secs/Math.max(.01,t.after-t.started):1
+ wait.style.width=(fraction*100)+'%'
+ button.disabled=secs>.01||p.focus!==detail
+ button.textContent=secs>.01?'Cooking · '+secs.toFixed(1)+'s':current(t).label
+}
+function orderPage(){
+ const t=s.tables[detail]
+ if(mode==='orders'||!t||t.phase==='free'){
+   $('h2').textContent='Order board'
+   const list=visibleTickets()
+   return '<span class="subline">Choose a table to see the full order and ingredients.</span>'+
+     (list.map(({t,i})=>ticketButton(t,i,false)).join('')||'<p>Waiting for the next customer.</p>')
+ }
+ $('h2').textContent='Table '+(detail+1)+' · '+party(t)
+ let h='<b>'+desc(t)+'</b><span class="subline">'+statusText(t)+' · '+money(total(t))+' · '+(detail<8?'Main hall':'A/C room')+'</span>'
+ if(!['order','cooking'].includes(t.phase)){
+   h+='<p>'+({bill:'Collect payment at this table in any role.',dirty:'Choose Cleaner and wipe the table three times.',ready:'Bring the meal to the table and serve.',arriving:'Wait for the guests to sit down.',eating:'Guests are eating.',leaving:'Wait for the guests to leave.'})[t.phase]+'</p>'
+ }else{
+   const k=t.dish,step=t.step||0,recipe=steps[k],now=current(t),at=near(s,p)==='stove'
+   const lack=t.phase==='order'?missing(s,t):[]
+   h+='<p><b>'+dishName(k)+'</b> · '+recipe[0].label+'<br><span class="subline">'+menu[k].slice(1).map(a=>a+' × '+s.stock[a]).join(' · ')+(t.phase==='cooking'?' · Ingredients taken':'')+'</span></p>'
+   if(lack.length)h+='<p class="pantryNeed">Missing '+lack.join(', ')+'. Visit Ravi across the street.</p>'
+   if(t.owner&&t.owner!==socket.id&&s.players[t.owner])h+='<p>Player '+(s.players[t.owner].slot+1)+' is cooking this dish.</p>'
+   else if(!at||p.role!=='Cook'||lack.length){
+     h+='<p>Choose Cook, then use the stove in the back-left kitchen. Follow the arrow to the service door.</p>'
+     if(p.role!=='Cook')h+='<button class="make" data-role="Cook">Choose Cook</button>'
+   }else{
+     h+='<canvas id="cookScene" width="660" height="320" aria-label="Cooking demonstration"></canvas>'+
+     '<small>STEP '+(step+1)+' OF '+recipe.length+'</small><b id="kitchenMsg">'+(gestures[now.op]||'')+'</b>'
+     if(now.op==='tool'){
+       const options=[recipe[0].label,...[...new Set(foodKeys.map(k=>steps[k][0].label))].filter(a=>a!==recipe[0].label).slice(0,2)]
+       options.sort()
+       h+='<strong>Pick up the correct cookware</strong><section id="boardActions">'+options.map(a=>'<button data-tool="'+a+'">'+a+'</button>').join('')+'</section>'
+     }else h+='<span id="prepTrack"><i></i></span><button class="make" id="prepare">'+now.label+'</button>'
+   }
+   h+='<details id="steps"><summary>Recipe · '+recipe.length+' steps</summary><ol>'+recipe.map((r,n)=>'<li class="'+(step===n?'now':'')+'">'+(n<step?'✓ ':'')+r.label+'</li>').join('')+'</ol></details>'
+ }
+ const need=basket(s,detail)
+ return h+'<section id="boardActions"><button data-view="orders">All orders</button><button data-view="ledger">Stock</button><button class="make" id="route">'+(need.length&&t.phase==='order'?'Go to shop':'Track table')+'</button></section>'
+}
+
+// Alternative pointer controls for the work surface. Every action also has a button.
+const gestures={flip:'Swipe up to flip',lift:'Swipe up to lift',pour:'Drag down to pour',strain:'Drag down to pour',spread:'Trace a circle to spread',swirl:'Trace a circle to swirl',stir:'Stir in a circle',mix:'Mix in a circle',knead:'Rub back and forth',stretch:'Drag sideways to stretch',fold:'Swipe sideways to fold',coil:'Trace a circle to coil'}
+function bindPan(){
+ const surface=$('#cookScene')
+ if(!surface)return
+ let gesture=null
+ surface.onpointerdown=e=>{
+   const btn=$('#prepare')
+   if(!btn||btn.disabled)return
+   surface.setPointerCapture(e.pointerId)
+   gesture={x:e.clientX,y:e.clientY,minX:e.clientX,maxX:e.clientX,minY:e.clientY,maxY:e.clientY,travel:0,last:e.clientX}
+ }
+ surface.onpointermove=e=>{
+   if(!gesture)return
+   const g=gesture
+   g.minX=Math.min(g.minX,e.clientX);g.maxX=Math.max(g.maxX,e.clientX)
+   g.minY=Math.min(g.minY,e.clientY);g.maxY=Math.max(g.maxY,e.clientY)
+   g.travel+=Math.abs(e.clientX-g.last);g.last=e.clientX
+ }
+ surface.onpointerup=e=>{
+   const g=gesture;gesture=null
+   if(!g||!$('#prepare')||$('#prepare').disabled)return
+   const op=current(s.tables[detail])?.op,dx=e.clientX-g.x,dy=e.clientY-g.y
+   if(!gestures[op])return
+   const ok=['flip','lift'].includes(op)?dy< -29:['pour','strain'].includes(op)?dy>29:['fold','stretch'].includes(op)?Math.abs(dx)>45:op==='knead'?g.travel>86:g.maxX-g.minX>42&&g.maxY-g.minY>30&&g.travel>72
+   if(ok)perform()
+   else $('#kitchenMsg').textContent=gestures[op]+' or tap the action button.'
+ }
+}
+function renderOrder(){
+ const h=orderPage()
+ if(h!==lastMode){
+   const expanded=$('#steps')?.open
+   $('article').innerHTML=h;lastMode=h
+   bindPan()
+   if(expanded&&$('#steps'))$('#steps').open=true
+ }
+ updateCook()
+}
+function perform(tool){
+ const t=s.tables[detail]
+ if(!t||!['order','cooking'].includes(t.phase))return
+ if(p.focus!==detail){send({focus:detail});return}
+ send({cook:detail,step:t.step||0,part:t.part||0,op:current(t).op,tool,dish:t.dish})
+}
+function serviceHint(){
+ let i=active(s,p),t=s.tables[i]
+ if(s.closed)return ['6 PM · Open ₹ to start the next day',null]
+ if(done(s))return ['Targets complete · Tap ₹ to finish',null]
+ if(p.role==='Cleaner'&&s.dirt&&t?.phase!=='dirty')return !s.stock.soap&&!s.mops?['Ravi’s · Buy soap',stations.shop]:['Mop by hand wash · '+(s.mops||0)+'/4',stations.floor]
+ if(!t)return s.dirt?['Cleaner · Mop by the sinks',stations.floor]:['Waiting for orders',null]
+ const name='T'+(i+1)+' · '
+ if(t.phase==='bill')return [name+'Collect '+money(total(t)),seats[i]]
+ if(t.phase==='dirty')return !s.stock.soap&&!t.wipes?['Ravi’s · Buy soap',stations.shop]:[name+'Cleaner · Wipe table',seats[i]]
+ if(t.phase==='ready')return [name+'Serve '+desc(t),seats[i]]
+ if(t.phase==='order'&&(missing(s,t).length||showShopRoute&&basket(s,i).length))return [name+'Restock at Ravi’s',stations.shop]
+ return [name+(p.role==='Cook'?'Kitchen · ':'Choose Cook · ')+dishName(t.dish),stations.stove]
+}
+
+// Stage animation is tied to the accepted step and the host timer.
+function cookFrame(ms){
+ const panel=$('#cookScene'),t=s.tables[detail]
+ if(!panel||!t?.dish||!current(t))return
+ const ctx=panel.getContext('2d'),k=t.dish,r=steps[k],step=t.step||0,op=t.lastOp
+ const u=Math.min(1,Math.max(0,(s.time-(t.started||0))/Math.max(.74,(t.after||0)-(t.started||0))))
+ const phase=ms*.007,arc=Math.sin(u*Math.PI),ops=r.slice(0,step).map(v=>v.op)
+ const heat=ops.includes('gas')&&!ops.includes('off'),flat=['dosa','appam','porotta'].includes(k),cold=['lime','shake'].includes(k),pot=!flat&&!cold
+ const gradient=ctx.createLinearGradient(0,0,0,320)
+ gradient.addColorStop(0,'#132927');gradient.addColorStop(1,'#39544a')
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,660,320)
+ function oval(x,y,w,h,c){ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()}
+ function rect(x,y,w,h,c,rad=8){ctx.beginPath();ctx.roundRect(x,y,w,h,rad);ctx.fillStyle=c;ctx.fill()}
+ function line(x,y,a,b,w,c){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()}
+ oval(330,268,216,34,'#06181477')
+ rect(128,196,404,78,'#17302f',18);rect(128,192,404,58,'#58706e',18)
+ rect(141,203,378,36,'#243432')
+ oval(330,215,150,31,'#121c1c');oval(330,209,127,25,'#465353')
+ if(heat)for(let j=0;j<17;j++){
+   const a=j*Math.PI*2/17,x=330+Math.cos(a)*119,y=210+Math.sin(a)*21
+   oval(x,y-13,10,18+5*Math.sin(phase*2+j),'#38aaff')
+   oval(x,y-9,6,11,'#aaf8ff')
+ }
+ const drop=op==='tool'?-60*(1-u):0
+ ctx.save();ctx.translate(0,drop)
+ const y=pot||cold?115:164,metal=ctx.createLinearGradient(164,0,500,0)
+ metal.addColorStop(0,'#4a5c60');metal.addColorStop(.25,'#dde2de');metal.addColorStop(.62,'#859699');metal.addColorStop(1,'#404c52')
+ if(flat){line(454,y+9,590,121,28,'#1b2122');line(484,y+1,587,119,20,'#ac6a3e')}
+ else {rect(112,128,435,25,'#242b2c');rect(180,y,300,89,metal,16)}
+ oval(330,flat?184:193,flat?175:150,flat?58:40,flat?'#111a1a':metal)
+ oval(330,y,flat?176:150,flat?65:41,flat?'#798083':'#c9d5cf')
+ oval(330,y,flat?166:141,flat?58:35,flat?'#242c2c':'#42565a')
+ const filled=ops.some(a=>['mix','pour','place','layer','squeeze','rinse','stir','oil'].includes(a))
+ if(filled){
+   if(flat){
+     const flipped=ops.includes('flip'),flip=op==='flip',folded=ops.includes('fold')
+     let w=ops.includes('spread')||ops.includes('swirl')?134:ops.includes('place')?107:72
+     if(op==='spread'||op==='swirl')w=72+62*u
+     const yy=y-(flip?90*arc:0),h=folded?14:w*.34*(flip?Math.max(.05,Math.abs(Math.cos(Math.PI*u))):1)
+     oval(330,yy,w,h,flipped?'#cf8035':'#e9bc77')
+     oval(330,yy-1,w*.92,h*.90,flipped?'#efa64c':'#fff1cf')
+     for(let j=1;j<26;j++)oval(330+w*.77*Math.cos(j*2.36)*Math.sqrt(j/26),yy+h*.77*Math.sin(j*2.36)*Math.sqrt(j/26),3,1.6,'#b6793b88')
+     if(k==='porotta'||op==='coil')for(let n=1;n<6;n++){ctx.beginPath();ctx.ellipse(330,yy,w*n/6,h*n/6,0,0,7);ctx.strokeStyle='#b7794266';ctx.lineWidth=2;ctx.stroke()}
+   }else{
+     const color={chai:'#ba6830',kaapi:'#773e26',lime:'#bfde71',shake:'#b6885a',sadya:'#ece1ca',puttu:'#fff4dd',biryani:'#efb759'}[k]||'#d68932'
+     oval(330,y,136,32,color)
+     if(heat||op==='blend')for(let n=0;n<18;n++)oval(330+113*Math.sin(n*3.3),y+17*Math.cos(n*4),3+2*Math.sin(phase+n),2,'#fff7db99')
+     if(['vada','pazham'].includes(k)&&ops.includes('place'))for(let n=-1;n<=1;n++)oval(330+70*n,y-(op==='flip'?60*arc:0),30,12,'#ffce72')
+   }
+ }
+ if(ops.includes('cover')&&!ops.includes('lift')&&!ops.includes('off')){
+   oval(330,y,152,44,metal);oval(330,y-20,24,10,'#1a2527')
+ }
+ if(heat)for(let j=0;j<5;j++){
+   const v=(phase*.18+j*.19)%1
+   ctx.globalAlpha=.4*(1-v);oval(265+32*j+Math.sin(phase*.65+j)*8,y-16-v*90,7+9*v,12+10*v,'#e4f8ec')
+ }
+ ctx.restore();ctx.globalAlpha=1
+ if(op&&u<1){
+   if(['pour','oil','strain','layer','side','squeeze'].includes(op)){
+     line(233,40,312,y,7+arc*6,op==='oil'?'#ffc75b':'#ffeac3')
+     rect(164,9,78,51,metal);oval(205,10,39,10,'#f5dca5')
+   }else if(['stir','mix','knead','stretch','dip','spread','swirl','fold','coil','lift','flip','place','rinse','blend','leaf'].includes(op)){
+     const x=330+Math.cos(u*9)*79,z=y+19*Math.sin(u*9)
+     line(x,z,520-32*arc,22,12,'#debb88');oval(x,z,27,12,'#b9c7c0')
+   }
+ }
+ ctx.fillStyle='#fff2ca';ctx.font='bold 18px system-ui';ctx.fillText(r[0].label,18,302)
+ ctx.textAlign='right';ctx.fillStyle=heat?'#91e6ff':'#c1d9ce';ctx.fillText(cold?'COLD PREP':heat?'GAS ON':'GAS OFF',642,302);ctx.textAlign='left'
+}
 function show(type){
+  modal.classList.toggle('service',['kitchen','orders','ledger','shop'].includes(type))
   mode=type;lastMode=''
   modal.classList.toggle('studio',type==='studio')
   modal.classList.toggle('tour',type==='tour')
@@ -1218,6 +1645,7 @@ function contents(){
     return
   }
   if(!s||!p||!modal.open)return
+  if(mode==='kitchen'||mode==='orders'){renderOrder();return}
   const row=(a,b)=>'<div><span>'+a+'</span><b>'+b+'</b></div>'
   $('h2').textContent={shop:'Ravi’s groceries',ledger:'Shift ledger',invite:'Invite friends'}[mode]
   let h=''
@@ -1226,16 +1654,25 @@ function contents(){
     h='Room '+code+' · '+Object.keys(s.players).length+'/4 players<p><span id="connection"></span><br>Share with up to three friends you trust. The host keeps this tab open.</p><input readonly><p><button id="copy">Copy link</button> <a style="color:wheat" href="./?new=1">New room</a></p>'
   }else{
     h=row('Cash','₹'+s.cash)
+    const need=supplies(s),b=basket(s)
+    if(mode==='shop'){
+      h+='<p>Stock on hand · Needed for open orders</p>'
+      if(b.length)h+='<p class="pantryNeed">'+b.map(([k,n])=>k+' × '+n).join(' · ')+'</p><button class="make" id="restock">Buy shortages ₹'+costOf(b)+'</button>'
+      else h+='<p>All active orders covered.</p>'
+    }
     if(mode==='ledger'){
       h+=row('Sales','₹'+s.sales)+row('Net costs','₹'+s.cost)+row('Cash profit','₹'+(s.sales-s.cost))+row('Lifetime bonuses','₹'+s.bonus)
       h+=goals(s).map(([n,k,label])=>row(label,n+' / '+k)).join('')
       h+=row('Kitchen level '+s.level,s.level<4?'<button id="upgrade">Upgrade ₹200</button>':'Maximum')
-      if(done(s))h+='<button id="next">Close day · collect ₹100</button>'
+      if(s.closed||done(s)){
+        const win=s.closed?s.success:done(s)
+        h='<section id="shiftEnd">'+(s.closed?'6 PM · ':'')+(win?'Targets met · ₹100 bonus':'Targets missed · No bonus')+'<br><button id="next">Start day '+(s.day+1)+'</button></section>'+h
+      }
     }
     if(mode==='ledger'){h+='<h3>On shift</h3>'+Object.entries(s.players).map(([id,u])=>row(['Hari','Anju','Arun','Manu'][u.slot]+(id===socket.id?' · You':''),roles.includes(u.role)?u.role:'')).join('')}
-    h+='<h3>Pantry</h3>'+Object.entries(prices).map(([k,c])=>row(k+' × '+s.stock[k],mode==='shop'?(s.stock[k]?'<button data-sell="'+k+'">Return</button> ':'')+'<button data-buy="'+k+'">Buy ₹'+c+'</button>':'₹'+c+' each')).join('')
+    h+='<h3>Storeroom</h3><span class="subline">On hand / needed · Restock at Ravi’s across the road</span>'+Object.entries(prices).map(([k,c])=>row('<span class="'+(s.stock[k]<(need[k]||0)?'pantryNeed':'')+'">'+k+' '+s.stock[k]+' / '+(need[k]||0)+'</span>',mode==='shop'?(s.stock[k]?'<button data-sell="'+k+'">Return</button> ':'')+'<button data-buy="'+k+'">Buy ₹'+c+'</button>':'₹'+c+' each')).join('')
     h+='<h3>Menu</h3>'+Object.entries(menu).map(([k,[c,...need]])=>row(dishName(k)+' ₹'+c,need.join(' + '))).join('')
-    h+='<p>Use 3D Menu to explore all 12 dishes. The truck is parked to the right as you look at the hotel from the street. The first player to board drives. Enter the kitchen through the door beside the serving window. Serve tables 1–8 in the hall and 9–12 in the A/C room. Collect at the front counter and mop by the sinks. Doors open automatically. Supplies arrive automatically when empty for ₹1 extra per item. Visit Ravi’s only for advance purchases.</p>'
+    h+='<p>Choose a table on the left. Use Cook at the stove, then serve the full order. Any role can collect payment at the table. Use Cleaner for three wipes and four mop strokes by the sinks. Shop across the road to replenish ingredients and soap. Each shift runs from 6 AM to 6 PM in 12 minutes. Unfinished tickets carry over.</p>'
   }
   if(h===lastMode)return
   lastMode=mode==='invite'?'invite':h
@@ -1243,6 +1680,16 @@ function contents(){
   if(mode==='invite'){$('input').value=url.href;$('#connection').textContent=socket.status||'Connecting…'}
 }
 $('article').onclick=async e=>{
+  const el=e.target.closest('button')
+  if(el&&['orders','kitchen','shop','ledger'].includes(mode)){
+    if(el.dataset.ticket!=null)return inspectOrder(+el.dataset.ticket)
+    if(el.dataset.view)return show(el.dataset.view)
+    if(el.dataset.role)return send({role:el.dataset.role,select:detail})
+    if(el.dataset.tool)return perform(el.dataset.tool)
+    if(el.id==='prepare')return perform()
+    if(el.id==='route'){showShopRoute=basket(s,detail).length>0;modal.close();return}
+    if(el.id==='restock')return send({restock:true})
+  }
   if(e.target.id==='upgrade')send({upgrade:true})
   if(e.target.dataset.sell)send({sell:e.target.dataset.sell})
   if(e.target.dataset.buy)send({buy:e.target.dataset.buy})
@@ -1266,12 +1713,24 @@ $('#invite').onclick=()=>{if(p)show('invite');else note('Waiting for host…')}
 buttons.forEach((b,i)=>b.onclick=()=>send({role:roles[i]}))
 function use(){
   if(!p||modal.open)return
-  if(near(s,p)==='shop')show('shop')
+  const key=near(s,p)
+  if((s.closed&&p.seat==null)||key==='till')show('ledger')
+  else if(key==='shop')show('shop')
+  else if(key==='stove'){
+    if(p.role!=='Cook'){send({role:'Cook'});return}
+    if(activeTicket(s.tables[p.focus])&&['order','cooking'].includes(s.tables[p.focus].phase))inspectOrder(p.focus)
+    else show('orders')
+  }
+  else if(key?.startsWith('T')&&['order','cooking'].includes(s.tables[+key.slice(1)].phase))inspectOrder(+key.slice(1))
   else {action=performance.now();send({})}
 }
 $('#use').onclick=use
 socket.on('notice',msg=>{
-  note(msg)
+  if(modal.open&&['kitchen','shop'].includes(mode)){
+    let msgBox=$('#kitchenMsg')
+    if(!msgBox){msgBox=document.createElement('span');msgBox.id='kitchenMsg';$('article').prepend(msgBox)}
+    msgBox.textContent=msg
+  }else note(msg)
   if(msg.startsWith('Room full'))$('#tasks').innerHTML='Room full. <a style="color:wheat" href="./?new=1">Start a new room</a>'
 })
 socket.on('disconnect',reason=>{if(reason!=='io server disconnect')$('#tasks').textContent='Reconnecting…'})
@@ -1284,14 +1743,14 @@ socket.on('state',state=>{
   $('#guide').textContent=driving?(p.seat?'Passenger · Drag to look · E exit':'TPP   /   W S drive · A D steer · E exit'):'FPP   /   WASD move · Drag to look · E interact'
   $('#day').textContent='DAY '+s.day+' · '+Object.keys(s.players).length+'/4'
   $('#ledger').textContent='₹'+s.cash+'  ›'
-  $('#tasks').innerHTML=done(s)?'Day complete!<br>Tap ₹ to close':goals(s).map(([n,k,label])=>(n>=k?'✓ ':'')+label+' '+n+'/'+k).join('<br>')
+  sidebar()
+  if(s.closed&&noticeUntil!==s.day){noticeUntil=s.day;show('ledger')}
   buttons.forEach((b,i)=>b.classList.toggle('on',p.role===roles[i]))
   $('#use').textContent=(matchMedia('(pointer:coarse)').matches?'':'E · ')+hint(s,p)
-  const i=s.tables.findIndex(t=>t.phase==='ready'),b=s.tables.findIndex(t=>t.phase==='bill'),d=s.tables.findIndex(t=>t.phase==='dirty'),k=s.tables.findIndex(t=>t.phase==='order')
-  $('#tips').textContent=driving?Math.round(Math.abs(s.van.speed||0)*3.6)+' km/h · '+(p.seat?'Passenger':'Driver')+' · '+occupants(s).length+'/4':done(s)?'Day complete · Tap ₹':i>=0?'Serve '+dishName(s.tables[i].dish)+' · Table '+(i+1):b>=0?'Cashier · Collect at till':k>=0?'Kitchen · Cook '+dishName(s.tables[k].dish):d>=0?'Clean table '+(d+1):s.dirt?'Mop by hand wash':'Welcome to Malabar Hotel'
-  const dest=i>=0?seats[i]:b>=0?stations.till:k>=0?stations.stove:d>=0?seats[d]:s.dirt?stations.floor:null
+  const [tip,dest]=serviceHint()
+  $('#tips').textContent=driving?Math.round(Math.abs(s.van.speed||0)*3.6)+' km/h · '+(p.seat?'Passenger':'Driver')+' · '+occupants(s).length+'/4':tip
   if(dest&&!driving&&!done(s)){
-    const r=dist(p,dest), goal=waypoint(p,dest), delta=Math.atan2(goal[0]-p.x,p.z-goal[1])+yaw
+    const r=dist(p,dest), goal=dest===stations.shop?(inRoom(p.x,p.z)==='street'?dest:waypoint(p,[-5.8,-3.5])):waypoint(p,dest), delta=Math.atan2(goal[0]-p.x,p.z-goal[1])+yaw
     const arrow=document.createElement('span')
     arrow.style.cssText='color:#ffcf75;display:inline-block;margin-right:8px;font-size:16px;transform:rotate('+delta+'rad)'
     arrow.textContent=r<1.65&&goal===dest?'●':'↑'
@@ -1308,6 +1767,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return
   if(e.code==='KeyE')use()
   if(['Digit1','Digit2','Digit3'].includes(e.code))buttons[Number(e.code.at(-1))-1].click()
+  if(e.code==='KeyO')show('orders')
   if(e.code==='KeyB')show('ledger')
   if(e.code==='KeyT')show('tour')
   if(e.code==='KeyM')show('studio')
@@ -1347,7 +1807,9 @@ setInterval(()=>{
 },50)
 function frame(ms){
   requestAnimationFrame(frame)
-  if(modal.open&&mode==='studio'){
+  if(modal.open&&mode==='kitchen'&&$('#cookScene')){
+    cookFrame(ms)
+  }else if(modal.open&&mode==='studio'){
     if(dirty||tab==='crew'&&ms-shownAt>33){
       dirty=false;draw.inspect($('#stage'),tab,idx,angle,tilt,Math.min(.12,(ms-shownAt)/1000));shownAt=ms
     }
